@@ -12,17 +12,16 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=278">
+  <link rel="stylesheet" href="/static/style.css?v=279">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=3" defer></script>
   <script src="/static/share.js?v=1" defer></script>
-  <script src="/static/norm.js?v=2" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=118" defer></script>
+  <script src="/static/app.js?v=121" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=116" defer></script>
+  <script src="/static/v3.js?v=119" defer></script>
   <script src="/static/nav-liquid.js?v=13" defer></script>
-  <script src="/static/session-sync.js?v=21" defer></script>
+  <script src="/static/session-sync.js?v=22" defer></script>
   <script src="/static/back-stack.js?v=7" defer></script>
 </head>
 <body {% block bodyclass %}{% endblock %} data-auth="{{ '1' if logged_in else '0' }}" data-mid="{{ mid or '' }}">
@@ -117,13 +116,7 @@
         <button class="up-row" type="button" onclick="cycleTheme()" title="自动 = 跟随系统深浅色">
           <span>◐</span><span id="pop-theme-label">外观 · 自动</span>
         </button>
-        <button class="up-row" type="button" onclick="cycleQuality()" title="自动 = 每首都取当前可用的最高音质（Hi-Res 随会员权益）；手动切换立即对正在放的歌生效">
-          <span>♪</span><span id="pop-quality-label">音质 · 自动</span>
-        </button>
-        <label class="up-row" title="播放时自动对齐歌曲间响度（目标 -16dB）">
-          <input type="checkbox" class="norm-switch-input"><span>音量均衡</span>
-          <span class="switch"><i></i></span>
-        </label>
+        {% include "partials/crossfade_setting.html" %}
         <button class="up-row" type="button" id="side-sync"><span>⇅</span><span>同步 B 站收藏夹</span></button>
         <button class="up-row" type="button" onclick="clearListenCache()" title="清空本机听歌缓存（不影响曲库与收藏）">
           <span>◇</span><span class="cache-label">听歌缓存</span>
@@ -136,6 +129,7 @@
   </aside>
 
   <footer id="player-bar" class="hidden">
+    <img id="pb-backdrop" aria-hidden="true" referrerpolicy="no-referrer" alt="">
     <span class="p-time" id="t-cur">0:00</span>
     <div class="p-ctl">
       <button id="btn-prev" type="button" title="上一首" aria-label="上一首"><svg aria-hidden="true"><use href="#a-prev"/></svg></button>

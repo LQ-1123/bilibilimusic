@@ -69,7 +69,7 @@
           current: Math.round((audio.currentTime || 0) * 10) / 10,
           duration: Math.round((audio.duration || 0) * 10) / 10,
           bufferedAhead: Math.round(bufAhead(audio) * 10) / 10,
-          hidden: document.hidden, tier: netTier(),
+          hidden: document.hidden, tier: "source",
           src: (audio.src || "").replace(location.origin, "").slice(0, 90),
         }),
       }).catch(function () {});
@@ -102,18 +102,12 @@
       phase = 0;
       tries += 1;
       window.__stallLog("reopen", tries);
-      if (tries === 2) {
-        // v2.1 A6 弱网降档：第二次硬重开就换 64K 原地重开（保进度），10 分钟窗口后自然回升
-        window.__weakNetNow();
-        try { audio.src = withTier(audio.src); } catch (e) {}
-      }
       var pos = audio.currentTime || 0;
       var onMeta = function () {
         audio.removeEventListener("loadedmetadata", onMeta);
         try {
           if (pos > 1 && isFinite(audio.duration) && pos < audio.duration - 1) audio.currentTime = pos;
         } catch (e) {}
-        resumeGraph(); // 重开后 ctx 若被 WebView 挂起，声音照样出不来——先推醒再 play
         audio.play().catch(function () {});
       };
       audio.addEventListener("loadedmetadata", onMeta);
@@ -138,62 +132,17 @@
     });
   })();
 
-  // v2.3 音质策略：设置里可显式选档（bmQuality：best/192/132/64，v3.js cycleQuality 写入）。
-  // 选了档就用它——弱网自愈也不再降档（用户已表态）。自动（默认）＝每首都取当前可用的
-  // 最高档（Hi-Res/杜比随会员权益下发），仅卡顿自愈第二次硬重开时临时 64K 保命，
-  // 10 分钟窗口后自然回升。（v2.1 的蜂窝自动降 192K 已移除：那是「音质糊」反馈的来源之一，
-  // 省流量请显式选 192K 档。）
-  var weakNetUntil = 0;
-  function netTier() {
-    var pref = lsGet("bmQuality");
-    if (pref === "best" || pref === "192" || pref === "132" || pref === "64") return pref;
-    if (Date.now() < weakNetUntil) return "64";
-    return "best";
+  function sourceUrl(src) {
+    if (/(?:[?&])tier=[^&]*/.test(src)) return src.replace(/([?&])tier=[^&]*/, "$1tier=source");
+    return src + (src.indexOf("?") >= 0 ? "&" : "?") + "tier=source";
   }
-  function withTier(src) {
-    if (!src) return src;
-    var t = netTier();
-    if (/(?:[?&])tier=[^&]*/.test(src)) return src.replace(/([?&])tier=[^&]*/, "$1tier=" + t);
-    return src + (src.indexOf("?") >= 0 ? "&" : "?") + "tier=" + t;
-  }
-  // 音质档位切换后立即生效：正在放的歌原地换 src（保进度续播），并重探测档位标签。
-  // 主队列在放（非镜像态）优先；推荐试听在放时同样换档。
-  window.__qualityApply = function () {
-    var song = playlist[current];
-    if (song && audio.src && !mirror) {
-      var el = audio, pos = audio.currentTime || 0, wasPaused = audio.paused;
-      var onMeta = function () {
-        el.removeEventListener("loadedmetadata", onMeta);
-        try {
-          if (pos > 1 && isFinite(el.duration) && pos < el.duration - 1) el.currentTime = pos;
-        } catch (e) {}
-        if (!wasPaused) { resumeGraph(); el.play().catch(function () {}); }
-      };
-      el.addEventListener("loadedmetadata", onMeta);
-      el.src = withTier(song.audioUrl);
-      window.__qualityProbe(song.bvid, song.cid);
-      return;
-    }
-    if (recAudio && recAudio.src && !recAudio.paused && recAudio.dataset.bvid) {
-      var rp = recAudio.currentTime || 0;
-      var onMeta2 = function () {
-        recAudio.removeEventListener("loadedmetadata", onMeta2);
-        try {
-          if (rp > 1 && isFinite(recAudio.duration) && rp < recAudio.duration - 1) recAudio.currentTime = rp;
-        } catch (e) {}
-        recAudio.play().catch(function () {});
-      };
-      recAudio.addEventListener("loadedmetadata", onMeta2);
-      recAudio.src = withTier("/api/stream/" + recAudio.dataset.bvid);
-    }
-  };
-  window.__weakNetNow = function () { weakNetUntil = Date.now() + 10 * 60 * 1000; };
+
   // 档位标签：起播后探测实际选中的档位，播放条歌手位显示「歌手 · Hi-Res」（零提示文化：不弹胶囊）
   var qualityLabelNow = "";
   window.__qualityProbe = function (bvid, cid) {
     qualityLabelNow = "";
     if (!bvid) return;
-    fetch("/api/stream/" + bvid + "/quality?tier=" + netTier() + (cid ? "&cid=" + cid : ""), { cache: "no-store" })
+    fetch("/api/stream/" + bvid + "/quality?tier=source" + (cid ? "&cid=" + cid : ""), { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d && d.qualityLabel) qualityLabelNow = d.qualityLabel; })
       .catch(function () {});
@@ -208,62 +157,92 @@
     if (el.textContent !== q) el.textContent = q;
   };
 
-  // v2.1 A5 漫游电台：队列面板 ∞ 开关（或详情页「电台」按钮）打开后，队列见底
-  // 自动按当前歌为种子从推荐池续歌（试听流，不落盘）；跳过电台歌＝出池负反馈。
   var radioPlayed = [];
+  var mixedRemaining = 0;
+  var mixedRadio = false;
+  var radioRequest = 0;
+  function radioMode() {
+    return lsGet("bmRadio") || "0";
+  }
   function radioOn() {
-    try { return localStorage.getItem("bmRadio") === "1"; } catch (e) { return false; }
+    var mode = radioMode();
+    return mode === "1" || mode === "mixed";
   }
-  function radioSeedBvid() {
-    if (recActive && recAudio && recAudio.dataset.bvid) return recAudio.dataset.bvid;
-    var s = playlist[current];
-    return s && s.bvid ? s.bvid : null;
-  }
-  function radioAppend(done) {
-    var seed = radioSeedBvid();
-    if (!radioOn() || !seed) { done(false); return; }
+  window.__setRadioMode = function (mode) {
+    lsSet("bmRadio", mode);
+    mixedRemaining = 0;
+    syncQueuePills();
+  };
+  window.__hasPlaybackQueue = function () {
+    var active = recActive ? recAudio : audio;
+    return !!(mirror || (active && active.src && !active.ended && (recActive || current >= 0)));
+  };
+  function requestRadio(seed, count, seedOnly, excluded, done) {
+    if (!seed || !seed.bvid) { done([]); return; }
+    var id = ++radioRequest, generation = queueGeneration;
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 5000);
     fetch("/api/radio/next", {
       method: "POST",
+      signal: controller.signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seedBvid: seed, exclude: radioPlayed.slice(-30) }),
+      body: JSON.stringify({
+        seedBvid: seed.bvid, seedTitle: seed.title || "", count: count, seedOnly: seedOnly,
+        exclude: radioPlayed.concat(excluded),
+      }),
     })
       .then(function (r) { return r.ok ? r.json() : { songs: [] }; })
+      .catch(function () { return { songs: [] }; })
       .then(function (d) {
-        var q = window.__trialQueue;
-        if (!q || !q.items) { q = window.__trialQueue = { items: [], i: -1 }; }
-        var added = 0;
-        (d.songs || []).forEach(function (s) {
-          if (!s.bvid) return;
+        clearTimeout(timer);
+        if (id !== radioRequest || generation !== queueGeneration) return;
+        var items = (d.songs || []).filter(function (s) { return !!s.bvid; }).map(function (s) {
           radioPlayed.push(s.bvid);
-          q.items.push({ bvid: s.bvid, title: s.title, artist: s.artist, cover: s.coverUrl, radio: true });
-          added += 1;
+          return { bvid: s.bvid, title: s.title, artist: s.artist, cover: s.coverUrl,
+                   duration: s.duration, radio: true };
         });
-        if (added && (queueMode() || drawerOpen())) renderQueue();
-        done(added > 0);
-      })
-      .catch(function () { done(false); });
+        radioPlayed = radioPlayed.slice(-30);
+        done(items);
+      });
   }
-  function radioContinue(fallbackStop) {
-    radioAppend(function (got) {
-      var q = window.__trialQueue;
-      var nxt = (got && q && q.items) ? q.items[q.i + 1] : null;
-      if (nxt) { q.i = q.i + 1; window.playStream(nxt.bvid, nxt, null); return; }
-      if (fallbackStop) fallbackStop();
+  function radioContinue(fallbackStop, fromTrial) {
+    var q = fromTrial && window.__trialQueue;
+    var seed = fromTrial ? recAudio.dataset : playlist[current];
+    var searchRadio = !!(q && q.searchRadio);
+    var excluded = q ? q.items.slice(-30).map(function (song) { return song.bvid; }) : [];
+    requestRadio(seed, 3, searchRadio || radioMode() === "mixed", excluded, function (items) {
+      if (!items.length || (!(q && q.searchRadio) && !radioOn())) { fallbackStop(); return; }
+      if (!q) q = window.__trialQueue = { items: [], i: -1 };
+      q.i = q.items.length;
+      q.items = q.items.concat(items);
+      window.playStream(items[0].bvid, items[0], null);
     });
+  }
+  function maybeMixRadio(nextIndex, resume) {
+    var seed = playlist[current];
+    if (mirror || nextIndex < 0 || radioMode() !== "mixed" || !seed || !seed.bvid) return false;
+    if (!mixedRemaining) mixedRemaining = 3 + Math.floor(Math.random() * 3);
+    if (--mixedRemaining > 0) return false;
+    requestRadio(seed, 1, true, playlist.map(function (song) { return song.bvid; }), function (items) {
+      if (!items.length || radioMode() !== "mixed") { resume(); return; }
+      mixedRadio = true;
+      window.__trialQueue = { items: items, i: 0 };
+      window.playStream(items[0].bvid, items[0], null);
+    });
+    return true;
+  }
+  function finishMixedRadio(direction) {
+    stopTrial();
+    var i = direction < 0 ? current : chainNextIndex(1);
+    if (i >= 0) { playSong(playlist[i]); return; }
+    if (radioOn()) radioContinue(stopPlayback);
+    else stopPlayback();
   }
   function radioDismiss(bvid) {
     if (!bvid) return;
     fetch("/api/recs/" + bvid, { method: "DELETE" }).catch(function () {});
   }
 
-  var audioCtx = null, gains = null; // gains: {audioA: GainNode, audioB: GainNode}
-  var transitionState = null;        // 进行中的过渡 {mainEl, timer}
-  var naturalPlan = null;            // 自然播放结束前的预规划
-  var analysisCache = {};            // songId -> TrackAnalysis
-  var analysisPending = {};
-  // v2.2 A4 音量均衡 + gapless：normState 是当前曲的均衡状态（测量/落库都挂在它上面），
-  // preload 是 gapless 的「已预载的下一首」（ended 时若无条件成立则弃用，走原切歌路径）
-  var normState = null;
   var preload = null;
   var GAPLESS_AHEAD = 7;             // 距结尾多少秒开始预载下一首
 
@@ -303,7 +282,7 @@
     // 当前曲目不再单独拎出来——这样上一首、下一首的关系一眼可见。
     var entries, curIdx = -1, radioItems = [];
     if (trialItems) {
-      entries = trialItems.filter(function (it) { return !it.radio; });
+      entries = mixedRadio ? playlist.slice() : trialItems.filter(function (it) { return !it.radio; });
       radioItems = trialItems.filter(function (it) { return it.radio; });
       curIdx = entries.indexOf(trialItems[trialIdx]); // 当前项本身是电台歌时不进主列表（落在下面 ∞ 分区）
     } else {
@@ -367,7 +346,10 @@
         btn.classList.toggle("one", loop === "one");
       } else if (kind === "radio") {
         on = radio;
-        btn.title = on ? "漫游电台：开（队列播完自动续播）" : "漫游电台：关（点按开启，队列播完自动续播）";
+        var mode = radioMode();
+        btn.textContent = mode === "mixed" ? "∞ 混合" : on ? "∞ 续播" : "∞";
+        btn.title = mode === "mixed" ? "混合电台" : on ? "播完续播" : "电台关闭";
+        btn.setAttribute("aria-label", btn.title);
       } else return;
       btn.classList.toggle("on", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
@@ -375,72 +357,17 @@
     if (window.__syncLyMode) window.__syncLyMode(); // 歌词页的循环钮与这里同源
   }
 
-  // 队列展示顺序 = 自动决策链（智能过渡关闭时 = 原顺序）
   function queueDisplay() {
-    if (albumQueueId !== null || !smartEnabled() || !chainOrder.length) return playlist.slice();
-    var byId = {};
-    playlist.forEach(function (s) { byId[s.id] = s; });
-    var out = [];
-    chainOrder.forEach(function (id) {
-      if (byId[id]) { out.push(byId[id]); delete byId[id]; }
-    });
-    playlist.forEach(function (s) { if (byId[s.id]) out.push(s); }); // 链外兜底
-    return out;
+    return playlist.slice();
   }
 
-  // 自动决策排序：从当前歌出发，贪心挑选「过渡得分最高」的下一首，
-  // 直到排完整条队列。分析未就绪的歌按原顺序排在已分析歌之后，分析到位后自动重排。
   function planChain() {
-    if (!playlist.length) { chainOrder = []; renderQueue(); return; }
-    // 随机开启：顺序由固定种子决定（与当前歌无关，切歌不重排）；专辑队列不参与随机
-    if (albumQueueId === null && shuffleOn()) {
+    if (playlist.length && albumQueueId === null && shuffleOn()) {
       chainOrder = shuffleChainIds();
-      renderQueue();
-      return;
+    } else {
+      chainOrder = playlist.map(function (song) { return song.id; });
     }
-    if (albumQueueId !== null || !smartEnabled()) {
-      chainOrder = playlist.map(function (s) { return s.id; });
-      renderQueue();
-      return;
-    }
-    var cur = playlist[current] || null;
-    var lastId = cur ? cur.id : null;
-    var chain = [];
-    if (lastId !== null) chain.push(lastId);
-    var pool = playlist
-      .filter(function (s) { return s.id !== lastId; })
-      .map(function (s) { return s.id; });
-    while (pool.length) {
-      var la = lastId !== null ? analysisCache[lastId] : null;
-      var bestId = null, bestScore = -1, bestIdx = -1;
-      for (var i = 0; i < pool.length; i++) {
-        var ca = analysisCache[pool[i]];
-        if (!ca || !la) continue; // 未分析的稍后按原顺序补
-        var s = window.SmartTransition.scorePair(la, ca, repExit(la), repEntry(ca));
-        if (s > bestScore) { bestScore = s; bestId = pool[i]; bestIdx = i; }
-      }
-      if (bestId === null) {
-        chain.push(pool[0]);
-        lastId = pool[0];
-        pool.shift();
-        continue;
-      }
-      chain.push(bestId);
-      pool.splice(bestIdx, 1);
-      lastId = bestId;
-    }
-    chainOrder = chain;
     renderQueue();
-    markPlayingCard(playlist[current] ? playlist[current].id : null);
-  }
-
-  function repExit(a) {
-    return a.exitPoints && a.exitPoints.length
-      ? a.exitPoints[0].t
-      : Math.max(0, (a.duration || 0) - 3);
-  }
-  function repEntry(b) {
-    return b.entryPoints && b.entryPoints.length ? b.entryPoints[0].t : 0;
   }
 
   // ---------- 播放三轴：随机 / 循环 / 电台，各自独立，可任意组合 ----------
@@ -534,7 +461,7 @@
     for (var i = 0; i < playlist.length; i++) {
       if (playlist[i].id === s.songId) {
         current = i;
-        audio.src = playlist[i].audioUrl;
+        audio.src = sourceUrl(playlist[i].audioUrl);
         var pos = s.position || 0;
         var onMeta = function () {
           try {
@@ -624,7 +551,7 @@
     var playingId = current >= 0 && playlist[current] ? playlist[current].id : null;
     playlist = songs;
     current = playlist.findIndex(function (song) { return song.id === playingId; });
-    if (albumId !== null && playingId !== null && current < 0) { audio.pause(); cancelTransition(); naturalPlan = null; }
+    if (albumId !== null && playingId !== null && current < 0) { audio.pause(); }
     planChain();
     if (!sessionRestored) { sessionRestored = true; restoreSession(); planChain(); }
   }
@@ -644,10 +571,9 @@
   }
 
   function playLocalSong(song) {
+    radioRequest++;
     exitMirror();   // 本机开始放歌 = 自己接管会话，播放条立刻回到本地态
     stopTrial();
-    cancelTransition();
-    naturalPlan = null;
     // #29 第二轮：跨端来的「试听队列」每条 songId 都是 0（未收藏的歌没有曲库 id），
     // 原来按 `s.id === song.id` 找下标会把 current 定到**最后一条** → 放的就不是点的那首。
     // 改成先按对象本体（引用）定位，再退化到「非 0 的 id」匹配。
@@ -658,18 +584,12 @@
       }
     }
     if (at >= 0) current = at;
-    ensureGraph();
-    setGain(audioA, audioA === audio ? 1 : 0);
-    setGain(audioB, audioB === audio ? 1 : 0);
-    resumeGraph();
     cancelPreload();
-    normPrepare(audio, song); // 均衡增益在 src 设置后立刻生效（置 1 或已知响度的对齐值）
     statBegin(audio, song, song.title, song.artist);
-    audio.src = withTier(song.audioUrl);
+    audio.src = sourceUrl(song.audioUrl);
     window.__qualityProbe(song.bvid, song.cid);
     audio.play().catch(function () {});
     updateNowPlaying(song);
-    if (smartEnabled()) prefetchAnalyses();
     planChain(); // 以新歌为起点重排自动决策链
   }
 
@@ -698,6 +618,18 @@
   /** 本地态播放条的 DOM 绘制（镜像态走 BiliBarMirror.paint，两者互斥）。 */
   function paintLocalBar(song) {
     $("player-cover").src = song.coverUrl;
+    // 播放条封面背景：先淡出旧背景，新封面加载后淡入
+    var bd = $("pb-backdrop");
+    if (bd) {
+      bd.classList.remove("ready");
+      if (song.coverUrl) {
+        bd.onload = function() { bd.classList.add("ready"); };
+        bd.onerror = function() {};
+        bd.src = song.coverUrl;
+      } else {
+        bd.removeAttribute("src");
+      }
+    }
     var pt = $("player-title");
     pt.textContent = song.title;
     pt.title = song.title; // 截断时悬停看全文（#12）
@@ -733,35 +665,29 @@
     }
   }
 
-  // 点选歌曲 = 经算法平滑切入该歌（找当前歌最佳 Exit × 目标歌最佳 Entry），
-  // 完成后链以它为起点重排；降级路径与 skip 一致。
-  function playSongSmart(song) {
-    var curSong = playlist[current] || null;
-    if (!smartEnabled() || !curSong || song.id === curSong.id || transitionState) { playSong(song); return; }
-    if (!audio.src || (audio.duration && audio.currentTime >= audio.duration - 0.3)) { playSong(song); return; }
-    var fa = analysisCache[curSong.id], fb = analysisCache[song.id];
-    var plan = (fa && fb)
-      ? window.SmartTransition.planTransition(fa, fb, audio.currentTime || 0, { type: "manual" })
-      : null;
-    if (plan && plan.strategy !== "HARD_CUT") { startTransition(plan, song); return; }
-    playSong(song);
-  }
-
-  function skip(delta) {
+  function skip(delta, natural) {
     // 镜像态（#29 第二轮）：切歌作用在「在放的那台」上，本机不接管
     if (mirror && window.__sessionSync && window.__sessionSync.remoteCommand) {
       window.__sessionSync.remoteCommand(delta < 0 ? "prev" : "next");
       return;
     }
+    if (!natural) radioRequest++;
     // 试听态：在同列表组成的试听队列内切换（推荐/搜索/UP 页的歌）
     var q = window.__trialQueue;
     if (recActive && recAudio && q && q.items && q.items.length && window.playStream) {
       var cur = q.items[q.i];
-      if (cur && cur.radio) radioDismiss(cur.bvid); // 跳过电台歌＝负反馈出池
+      if (!natural && cur && cur.radio) radioDismiss(cur.bvid);
+      if (mixedRadio) { finishMixedRadio(delta); return; }
+      if (!natural && q.searchRadio && q.items.length === 1) {
+        q.searchRadio = false;
+        stopTrial();
+        stopTrialPlayback();
+        return;
+      }
       var ti = q.i + delta;
       if (ti < 0) ti = q.items.length - 1;
-      if (ti >= q.items.length && radioOn()) {
-        radioContinue(function () {});
+      if (ti >= q.items.length && (q.searchRadio || radioOn())) {
+        radioContinue(stopTrialPlayback, true);
         return;
       }
       if (ti >= q.items.length) ti = 0;
@@ -770,7 +696,6 @@
       return;
     }
     stopTrial();
-    naturalPlan = null;
     var ni = chainNextIndex(delta);
     if (ni < 0) {
       // v2.1 A5：曲库队列放完且电台开着 → 以最后一首为种子续电台（试听流接管）
@@ -784,17 +709,7 @@
       if (delta === 1) { if (window.BiliMusicNative && BiliMusicNative.playbackStopped) BiliMusicNative.playbackStopped(); try { audio.pause(); } catch (e) {} } // 顺序模式到队尾：停
       return;
     }
-    var nextSong = playlist[ni];
-    // 只对「下一首」方向且智能过渡开启时做过渡规划（响应速度优先）
-    if (delta !== 1 || !smartEnabled()) { playSong(nextSong); return; }
-    if (audio.duration && audio.currentTime >= audio.duration - 0.3) { playSong(nextSong); return; }
-    var cur = playlist[current];
-    var fa = cur && analysisCache[cur.id], fb = analysisCache[nextSong.id];
-    var plan = (fa && fb)
-      ? window.SmartTransition.planTransition(fa, fb, audio.currentTime || 0, { type: "manual" })
-      : null;
-    if (plan && plan.strategy !== "HARD_CUT") { startTransition(plan, nextSong); return; }
-    playSong(nextSong); // HARD_CUT / 分析未就绪：直接切
+    playSong(playlist[ni]);
   }
 
   document.addEventListener("click", function (e) {
@@ -881,7 +796,7 @@
       // 「从这首播整张」只属于专辑/合集详情行的显式入口（上面 data-album 分支）。
       var playFound = function () {
         var hit = window.BiliPlayRoute.findSong(playlist, want);
-        if (hit) { playSongSmart(hit); return true; }
+        if (hit) { playSong(hit); return true; }
         return false;
       };
       var ready = playlist.length && !wasAlbum ? Promise.resolve() : refreshPlaylist();
@@ -932,11 +847,12 @@
   }
   function onPlayPauseUI(e) {
     if (e.target !== audio) return;
+    if (audio.paused && !audio.ended) stopCrossfade();
     setPlayerToggle(audio.paused);
     if (audio.paused) saveSession();
   }
   function onEnded(e) {
-    if (e.target !== audio) return;
+    if (e.target !== audio || recActive) return;
     statFlush(5); // 自然播完 = 一次完整收听（短歌也认），先落账再切下一首
     if (loopMode() === "one" && albumQueueId === null) {
       audio.currentTime = 0;
@@ -944,10 +860,13 @@
       return;
     }
     var i = chainNextIndex(1);
+    if (maybeMixRadio(i, function () { advanceLibrary(chainNextIndex(1)); })) return;
+    advanceLibrary(i);
+  }
+  function advanceLibrary(i) {
     var nx = i >= 0 ? playlist[i] : null;
     // gapless：预载就绪且队列没变 → 换轨零等待；否则走原切歌路径
-    if (nx && !mirror && !recActive && window.BiliNorm &&
-        window.BiliNorm.preloadUsable(preload, i, nx, netTier()) && preload.el !== audio) {
+    if (!mirror && !recActive && preloadMatches(i, nx) && preload.el !== audio) {
       activatePreloaded(i, nx);
       return;
     }
@@ -955,12 +874,12 @@
     if (i >= 0) { playSong(playlist[i]); return; }
     // 队列放完：电台开着就按当前歌续播（∞ 的语义就是「播完不停」），否则停
     if (radioOn() && playlist[current] && playlist[current].bvid) {
-      radioContinue(function () {
-        if (window.BiliMusicNative && BiliMusicNative.playbackStopped) BiliMusicNative.playbackStopped();
-        try { audio.pause(); } catch (err) {}
-      });
+      radioContinue(stopPlayback);
       return;
     }
+    stopPlayback();
+  }
+  function stopPlayback() {
     if (window.BiliMusicNative && BiliMusicNative.playbackStopped) BiliMusicNative.playbackStopped();
     audio.pause();
   }
@@ -986,9 +905,6 @@
       lastPositionSave = Date.now();
       saveSession();
     }
-    maybeNatural();
-    triggerNatural();
-    normTick();      // A4 音量均衡：抽帧测响度（250ms 节流在函数内）
     statTick();      // B6 听歌统计：累计有效收听时长
     maybePreload();  // A4 gapless：结尾前预载下一首
     updateLyricHighlight(audio.currentTime);
@@ -998,6 +914,7 @@
     el.addEventListener("pause", onPlayPauseUI);
     el.addEventListener("ended", onEnded);
     el.addEventListener("timeupdate", onTimeUpdate);
+    el.addEventListener("seeking", function () { if (el === audio) cancelPreload(); });
   });
 
   var seekDragging = false;
@@ -1036,193 +953,6 @@
     }
   });
   window.addEventListener("beforeunload", saveSession);
-
-  // ---------- Smart Transition：纯在线版已停用（依赖本地音频分析）----------
-  // 保留调用点与降级路径（playSongSmart/planChain 等以 smartEnabled() 短路），代码可整体回退
-  function smartEnabled() {
-    return false;
-  }
-  function setGain(el, v) {
-    if (gains && gains[el.id]) gains[el.id].gain.value = v;
-  }
-  function ensureGraph() {
-    if (audioCtx) return;
-    var Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    try {
-      audioCtx = new Ctx();
-      gains = {};
-      [audioA, audioB].forEach(wireGraph);
-      gains[audioA.id].gain.value = 1;
-      gains[audioB.id].gain.value = 0;
-    } catch (e) {
-      audioCtx = null; // Web Audio 不可用 → 全部路径自然降级为硬切
-    }
-  }
-  function wireGraph(el) {
-    var src = audioCtx.createMediaElementSource(el);
-    var g = audioCtx.createGain();
-    if (audioCtx.createAnalyser) {
-      var an = audioCtx.createAnalyser();
-      an.fftSize = 2048;
-      src.connect(an);
-      an.connect(g);
-      el.__analyser = an; // A4 响度测量在这抽帧（增益前，测的是原始响度）
-    } else {
-      src.connect(g);
-    }
-    g.connect(audioCtx.destination);
-    gains[el.id] = g;
-  }
-  // 试听/电台流（recAudio）不在常驻双轨里，起播时挂进同一张图（挂不上就裸放）
-  function normAttach(el) {
-    if (!audioCtx || el.__normGain || !window.BiliNorm) return;
-    try {
-      var src = audioCtx.createMediaElementSource(el);
-      var g = audioCtx.createGain();
-      if (audioCtx.createAnalyser) {
-        var an = audioCtx.createAnalyser();
-        an.fftSize = 2048;
-        src.connect(an);
-        an.connect(g);
-        el.__analyser = an;
-      } else {
-        src.connect(g);
-      }
-      g.connect(audioCtx.destination);
-      el.__normGain = g;
-    } catch (e) {}
-  }
-
-  // ---------- v2.2 A4 音量均衡：起播对齐 + 在线实测 + 跨设备共享 ----------
-  function normOn() { return lsGet("bmNorm") !== "0"; }
-  function gainNodeFor(el) { return (gains && gains[el.id]) || el.__normGain || null; }
-  function setElGain(el, v) {
-    var g = gainNodeFor(el);
-    if (!g) return;
-    try { g.gain.cancelScheduledValues(0); } catch (e) {}
-    g.gain.value = v;
-  }
-  function glideGain(el, v) {
-    if (!audioCtx) { setElGain(el, v); return; }
-    var g = gainNodeFor(el);
-    if (!g) return;
-    try { g.gain.setTargetAtTime(v, audioCtx.currentTime, 0.2); } catch (e) { g.gain.value = v; }
-  }
-  function loudMap() {
-    try { return JSON.parse(lsGet("bmLoud") || "{}") || {}; } catch (e) { return {}; }
-  }
-  function loudLookup(key) {
-    var hit = loudMap()[key];
-    return hit && typeof hit.db === "number" ? hit.db : null;
-  }
-  function loudStore(key, db) {
-    var m = loudMap();
-    m[key] = { db: Math.round(db * 10) / 10, at: Date.now() };
-    var keys = Object.keys(m);
-    if (keys.length > 500) { // 上限 500 首，按学习时间淘汰最旧的
-      keys.sort(function (a, b) { return m[a].at - m[b].at; });
-      for (var i = 0; i < keys.length - 500; i++) delete m[keys[i]];
-    }
-    lsSet("bmLoud", JSON.stringify(m));
-  }
-  /** 切歌/预载激活时调用：已知响度起播即对齐；未知先 1，边放边测（normTick）。 */
-  function normPrepare(el, song) {
-    normState = null;
-    if (!window.BiliNorm || !song || !song.bvid) { setElGain(el, 1); return; }
-    if (!normOn()) { setElGain(el, 1); return; }
-    var key = song.bvid + ":" + (song.cid || 0);
-    var known = loudLookup(key);
-    setElGain(el, window.BiliNorm.gainFor(known));
-    var meter = el.__analyser
-      ? new window.BiliNorm.LoudnessMeter(el.__analyser.context.sampleRate)
-      : null;
-    normState = { el: el, key: key, song: song, meter: meter, knownDb: known, applied: known != null, saved: known != null };
-    if (known == null) fetchLoudness(song, key);
-  }
-  function fetchLoudness(song, key) {
-    fetch("/api/loudness?bvid=" + encodeURIComponent(song.bvid) + "&cid=" + (song.cid || 0))
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || d.db == null || !normState || normState.key !== key) return;
-        loudStore(key, d.db);
-        if (!normState.applied) { // 服务端学过而本机没学过：播放中平滑对齐
-          normState.applied = true;
-          normState.knownDb = d.db;
-          glideGain(normState.el, window.BiliNorm.gainFor(d.db));
-        }
-      })
-      .catch(function () {});
-  }
-  function saveLoudnessRemote(song, db, duration) {
-    fetch("/api/loudness", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bvid: song.bvid, cid: song.cid || 0, db: Math.round(db * 10) / 10, duration: duration || 0 }),
-    }).catch(function () {});
-  }
-  var normLastTick = 0, normBuf = null;
-  function normTick() {
-    if (!normState || !normOn() || !window.BiliNorm) return;
-    if (normState.el !== audio && normState.el !== recAudio) return;
-    var an = normState.el.__analyser;
-    if (!an || !an.getFloatTimeDomainData || !normState.meter) return;
-    var now = Date.now();
-    var dt = normLastTick ? Math.min(2, (now - normLastTick) / 1000) : 0; // 暂停/切后台的时间不计
-    normLastTick = now;
-    if (!normBuf || normBuf.length !== an.fftSize) normBuf = new Float32Array(an.fftSize);
-    try { an.getFloatTimeDomainData(normBuf); } catch (e) { return; }
-    normState.meter.push(normBuf, dt);
-    if (!normState.applied && normState.meter.confident()) { // 本机首听：估出来就对齐
-      var est = normState.meter.estimate();
-      if (est != null) {
-        normState.applied = true;
-        normState.knownDb = est;
-        glideGain(normState.el, window.BiliNorm.gainFor(est));
-      }
-    }
-    if (!normState.saved && normState.knownDb != null && normState.meter.savable()) {
-      normState.saved = true; // 门内听满 20s 才算学完：跳过的歌不污染统计
-      loudStore(normState.key, normState.knownDb);
-      saveLoudnessRemote(normState.song, normState.knownDb, normState.el.duration);
-    }
-  }
-  window.toggleNorm = function () {
-    var turningOn = !normOn();
-    lsSet("bmNorm", turningOn ? "1" : "0");
-    if (turningOn) {
-      var cur = playlist[current];
-      if (audio.src && cur) normPrepare(audio, cur);
-      else if (recActive && recAudio) { normAttach(recAudio); normPrepare(recAudio, { bvid: recAudio.dataset.bvid, cid: 0 }); }
-    } else {
-      normState = null;
-      if (gains) { setElGain(audioA, audioA === audio ? 1 : 0); setElGain(audioB, audioB === audio ? 1 : 0); }
-    }
-    paintNormRow();
-  };
-  function paintNormRow() {
-    var on = normOn();
-    var label = $("acct-norm-label");
-    if (label) label.textContent = "音量均衡 · " + (on ? "开" : "关");
-    document.querySelectorAll(".norm-switch-input").forEach(function (el) { el.checked = on; });
-  }
-  paintNormRow();
-  function applyNormSetting(on) {
-    lsSet("bmNorm", on ? "1" : "0");
-    if (on) {
-      var cur = playlist[current];
-      if (audio.src && cur) normPrepare(audio, cur);
-      else if (recActive && recAudio) { normAttach(recAudio); normPrepare(recAudio, { bvid: recAudio.dataset.bvid, cid: 0 }); }
-    } else {
-      normState = null;
-      if (gains) { setElGain(audioA, audioA === audio ? 1 : 0); setElGain(audioB, audioB === audio ? 1 : 0); }
-    }
-    paintNormRow();
-  }
-  window.toggleNorm = function () { applyNormSetting(!normOn()); };
-  document.querySelectorAll(".norm-switch-input").forEach(function (el) {
-    el.addEventListener("change", function () { applyNormSetting(el.checked); });
-  });
 
   // ---------- #45 后续：Android 电池白名单（ROM 后台省电是锁屏断流的最后一块） ----------
   function paintBatteryRow() {
@@ -1274,7 +1004,7 @@
     if (!bvid) return;
     for (var i = 0; i < playlist.length; i++) {
       if (playlist[i].bvid === bvid && (!cid || !playlist[i].cid || Number(playlist[i].cid) === cid)) {
-        playSongSmart(playlist[i]);
+        playSong(playlist[i]);
         return;
       }
     }
@@ -1361,33 +1091,100 @@
   });
 
   // ---------- v2.2 A4 gapless：结尾前预载下一首，ended 即换轨零等待 ----------
-  function cancelPreload() { preload = null; }
+  var crossfade = null;
+  function crossfadeSeconds() {
+    var raw = lsGet("bmCrossfade");
+    var seconds = Number(raw);
+    return raw && seconds >= 0.5 && seconds <= 2 ? seconds : 0;
+  }
+  function stopCrossfade(keep) {
+    if (!crossfade) return;
+    var fade = crossfade;
+    crossfade = null;
+    clearInterval(fade.timer);
+    if (keep === fade.next) fade.previous.pause();
+    else {
+      fade.next.pause();
+      if (fade.next.currentTime > 0) fade.next.currentTime = 0;
+    }
+    fade.previous.volume = fade.volume;
+    fade.next.volume = fade.volume;
+  }
+  function updateCrossfade(fade) {
+    var elapsed = Math.min(fade.previous.currentTime - fade.start, fade.next.currentTime);
+    var progress = Math.max(0, Math.min(1, elapsed / fade.duration));
+    fade.previous.volume = fade.volume * (1 - progress);
+    fade.next.volume = fade.volume * progress;
+  }
+  function startCrossfade(previous, next) {
+    var seconds = crossfadeSeconds();
+    var remaining = previous.duration - previous.currentTime;
+    if (crossfade || !seconds || previous.paused || previous.seeking || next.readyState < 3 ||
+        !Number.isFinite(remaining) || remaining > seconds || remaining < 0.12) return false;
+    var fade = crossfade = {
+      previous: previous, next: next, start: previous.currentTime,
+      duration: remaining, volume: previous.volume, started: false,
+    };
+    next.volume = 0;
+    next.play().then(function () {
+      if (crossfade !== fade) return;
+      fade.started = true;
+      fade.timer = setInterval(function () {
+        if ((previous.paused && !previous.ended) || previous.seeking || next.paused || next.readyState < 2) {
+          stopCrossfade();
+          return;
+        }
+        updateCrossfade(fade);
+      }, 25);
+    }).catch(function () {
+      if (crossfade === fade) stopCrossfade();
+    });
+    return true;
+  }
+  function cancelPreload() {
+    stopCrossfade();
+    preload = null;
+    trialPreload = null;
+  }
+  function preloadMatches(index, song) {
+    return song && preload && preload.idx === index && preload.song === song;
+  }
   function maybePreload() {
-    if (mirror || recActive || loopMode() === "one" || transitionState) { cancelPreload(); return; }
+    if (mirror || recActive || loopMode() === "one") { cancelPreload(); return; }
     if (!audio.duration || !isFinite(audio.duration)) return;
     var remaining = audio.duration - audio.currentTime;
-    if (remaining > GAPLESS_AHEAD || remaining <= 0.8) {
+    if (remaining > GAPLESS_AHEAD) {
       if (preload && preload.from === audio) cancelPreload(); // 拖回去了：预载作废
       return;
     }
     var ni = chainNextIndex(1);
     var nx = ni >= 0 ? playlist[ni] : null;
-    if (nx && window.BiliNorm && window.BiliNorm.preloadUsable(preload, ni, nx, netTier())) return;
+    if (preloadMatches(ni, nx)) {
+      // A scheduled radio insert still gets the first chance to take the next slot.
+      if (radioMode() !== "mixed" || mixedRemaining !== 1) startCrossfade(audio, preload.el);
+      return;
+    }
     if (!nx || !nx.audioUrl) return; // 队列尽头：电台续播要现拉推荐，不预载
     cancelPreload();
     var el = audio === audioA ? audioB : audioA;
-    el.src = withTier(nx.audioUrl);
+    el.src = sourceUrl(nx.audioUrl);
     el.load();
-    preload = { el: el, idx: ni, song: nx, tier: netTier(), from: audio };
+    preload = { el: el, idx: ni, song: nx, from: audio };
   }
   /** ended 时预载仍成立 → 换轨起播（复用 playLocalSong 的收尾，但不重设 src）。 */
-  function activatePreloaded(i, nx) {
+  function activatePreloaded(index, nx) {
     var oldEl = audio;
+    var nextEl = preload.el;
+    if (crossfade && crossfade.next === nextEl && crossfade.started && nextEl.readyState >= 2) {
+      stopCrossfade(nextEl);
+    } else {
+      stopCrossfade();
+      nextEl.volume = oldEl.volume;
+    }
     audio = preload.el;
+    current = index;
     preload = null;
     try { oldEl.pause(); } catch (err) {}
-    setElGain(oldEl, 0);
-    normPrepare(audio, nx);
     statBegin(audio, nx, nx.title, nx.artist);
     window.__qualityProbe(nx.bvid, nx.cid);
     var p = audio.play();
@@ -1397,122 +1194,6 @@
     saveSession();
   }
 
-  function resumeGraph() {
-    if (audioCtx && audioCtx.state === "suspended") {
-      try {
-        var p = audioCtx.resume();
-        if (p && p.catch) p.catch(function () {});
-      } catch (e) {}
-    }
-  }
-  // WebView 切后台/锁屏可能挂起 AudioContext：媒体元素以为在放，routed 音频却停摆——
-  // 锁屏/切应用瞬卡的头号嫌疑。回前台可见与每个播放事件都推一把 resume。
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) resumeGraph(); });
-  [audioA, audioB].forEach(function (el) {
-    el.addEventListener("play", resumeGraph);
-    el.addEventListener("playing", resumeGraph);
-  });
-  function cancelTransition() {
-    if (!transitionState) return;
-    clearTimeout(transitionState.timer);
-    transitionState.mainEl.pause();
-    setGain(audioA, audioA === audio ? 1 : 0);
-    setGain(audioB, audioB === audio ? 1 : 0);
-    transitionState = null;
-  }
-  function startTransition(plan, nextSong) {
-    ensureGraph();
-    if (!audioCtx) { playSong(nextSong); return; }
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    cancelTransition();
-    var mainEl = audio;
-    var nextEl = mainEl === audioA ? audioB : audioA;
-    var D = Math.max(0.3, plan.duration);
-    nextEl.src = withTier(nextSong.audioUrl);
-    nextEl.currentTime = plan.entryT;
-    var gMain = gains[mainEl.id], gNext = gains[nextEl.id];
-    var t0 = audioCtx.currentTime, steps = 40;
-    gMain.gain.cancelScheduledValues(t0);
-    gMain.gain.setValueAtTime(gMain.gain.value, t0);
-    gNext.gain.cancelScheduledValues(t0);
-    gNext.gain.setValueAtTime(0.0001, t0);
-    // Equal-Power 曲线：A cos(πx/2) → 0，B sin(πx/2) → 1，重叠期响度稳定
-    for (var i = 1; i <= steps; i++) {
-      var x = i / steps, at = t0 + x * D;
-      gMain.gain.linearRampToValueAtTime(Math.cos(Math.PI * x / 2), at);
-      gNext.gain.linearRampToValueAtTime(Math.max(0.0001, Math.sin(Math.PI * x / 2)), at);
-    }
-    var p = nextEl.play();
-    if (p && p.catch) p.catch(function () {});
-    audio = nextEl; // active 指针切到 B
-    playlist.forEach(function (s, i2) { if (s.id === nextSong.id) current = i2; });
-    updateNowPlaying(nextSong);
-    planChain(); // 链以切入的歌为起点重排
-    saveSession();
-    transitionState = {
-      mainEl: mainEl,
-      timer: setTimeout(function () {
-        mainEl.pause();
-        setGain(mainEl, 0);
-        setGain(audio, 1);
-        transitionState = null;
-      }, D * 1000 + 120),
-    };
-  }
-  function maybeNatural() {
-    if (naturalPlan || !smartEnabled() || loopMode() === "one" || transitionState) return;
-    if (!audio.duration) return;
-    var remaining = audio.duration - audio.currentTime;
-    if (remaining > 30 || remaining <= 4) return;
-    var ni = chainNextIndex(1);
-    if (ni < 0) return;
-    var cur = playlist[current], nx = playlist[ni];
-    if (!cur || !nx) return;
-    var fa = analysisCache[cur.id], fb = analysisCache[nx.id];
-    if (!fa || !fb) { prefetchAnalyses(); return; } // 等分析就绪，下次 timeupdate 再试
-    var plan = window.SmartTransition.planTransition(fa, fb, 0, { type: "natural" });
-    if (plan) { plan.nextSong = nx; naturalPlan = plan; }
-  }
-  function triggerNatural() {
-    if (!naturalPlan || transitionState) return;
-    if (audio.currentTime >= naturalPlan.exitT - 0.05) {
-      var plan = naturalPlan;
-      naturalPlan = null;
-      startTransition(plan, plan.nextSong);
-    }
-  }
-  function prefetchAnalyses() {
-    // 自动决策链需要全队列的分析：预取整个队列（上限 100 首）
-    var ids = [];
-    playlist.forEach(function (s) {
-      if (!analysisCache[s.id] && ids.indexOf(s.id) === -1 && ids.length < 100) ids.push(s.id);
-    });
-    ids.forEach(function (id) {
-      if (analysisPending[id]) return;
-      analysisPending[id] = true;
-      fetch("/api/songs/analysis", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ songId: id })
-      })
-        .then(function (r) {
-          return r.json().then(function (d) { return { status: r.status, d: d }; });
-        })
-        .then(function (res) {
-          if (res.status === 200) {
-            analysisCache[id] = res.d;
-            delete analysisPending[id];
-            planChain(); // 新分析到位 → 链可能更优，自动重排
-          } else if (res.status !== 202) {
-            delete analysisPending[id];
-          } else {
-            // 分析中：服务端单首约 0.4s，2.5s 后允许重试
-            setTimeout(function () { delete analysisPending[id]; }, 2500);
-          }
-        })
-        .catch(function () { delete analysisPending[id]; });
-    });
-  }
   // 队列行「···」菜单：从行取曲目 → 悬停按钮旁弹出一张小卡（外观复用 .pm-item，与 #song-menu 同族）。
   // 菜单自己一份 DOM（#q-menu），不和 #song-menu 共用——那边是按「当前播放的歌」取数据的。
   var qMenu = $("q-menu");
@@ -1576,6 +1257,8 @@
       var keep = q.i >= 0 ? q.items[q.i] : null;
       q.items = keep ? [keep] : [];
       q.i = keep ? 0 : -1;
+      q.searchRadio = false;
+      if (recActive && !mixedRadio && recAudio && recAudio.ended) radioRequest++;
     }
     if (playlist.length) {
       var cur = playlist[current] || null;
@@ -1621,7 +1304,10 @@
       var kind = pill.dataset.qpill;
       if (kind === "shuffle") setShuffleOn(!shuffleOn());
       else if (kind === "loop") { var lm = loopMode(); setLoopMode(lm === "off" ? "all" : (lm === "all" ? "one" : "off")); }
-      else if (kind === "radio") lsSet("bmRadio", radioOn() ? "0" : "1");
+      else if (kind === "radio") {
+        var mode = radioMode();
+        window.__setRadioMode(mode === "mixed" ? "1" : mode === "1" ? "0" : "mixed");
+      }
       planChain();       // 随机＝换一套顺序；循环＝队尾是否环绕。都要重算链
       syncQueuePills();
       return;
@@ -1639,8 +1325,8 @@
     if (!row) return;
     var song = rowSong(row);
     if (!song) return;
-    if (song.id) { playSongSmart(song); return; } // 曲库行
-    // 试听/电台行（无曲库 id，playSongSmart 会静默无效）：起实时流并同步队列下标
+    if (song.id) { playSong(song); return; } // 曲库行
+    // 试听/电台行无曲库 id，起实时流并同步队列下标
     if (song.bvid && window.playStream) {
       var q = window.__trialQueue;
       if (q && q.items) {
@@ -2231,6 +1917,15 @@
       var pos = mirrorPosition(), dur = mirrorDuration();
       var cover = $("player-cover");
       if (cover.getAttribute("src") !== (song.coverUrl || "")) cover.src = song.coverUrl || "";
+      // 串流态同步封面背景
+      var bd = $("pb-backdrop");
+      if (bd && bd.getAttribute("src") !== (song.coverUrl || "")) {
+        bd.classList.remove("ready");
+        if (song.coverUrl) {
+          bd.onload = function() { bd.classList.add("ready"); };
+          bd.src = song.coverUrl;
+        }
+      }
       var pt = $("player-title");
       if (pt.textContent !== song.title) {
         pt.textContent = song.title;
@@ -2302,12 +1997,12 @@
         return window.BiliPlayRoute.findSong(playlist, want);
       }
       var song = lookup();
-      if (song) { playSongSmart(song); return; }
+      if (song) { playSong(song); return; }
       // 曲目数组是异步装载的（页面刚开就点播放的竞态）：拉一次全量再重试，不再静默吞掉。
       // 同 playFound：不按 albumId 展开整张专辑，队列保持不动。
       refreshPlaylist().then(function () {
         var again = lookup();
-        if (again) playSongSmart(again);
+        if (again) playSong(again);
       });
     },
     toggle: function () { $("btn-toggle").click(); },
@@ -2348,9 +2043,7 @@
       current = Math.min(Math.max(0, index | 0), list.length - 1);
       var song = playlist[current];
       stopTrial();
-      cancelTransition();
-      naturalPlan = null;
-      audio.src = withTier(song.audioUrl);
+      audio.src = sourceUrl(song.audioUrl);
       updateNowPlaying(song);
       var seekTo = Math.max(0, Number(at) || 0);
       return new Promise(function (resolve, reject) {
@@ -2375,6 +2068,19 @@
       });
     },
     resume: function () { return audio.play(); },
+    setVolume: function (volume) {
+      if (crossfade) {
+        crossfade.volume = volume;
+        if (crossfade.started) updateCrossfade(crossfade);
+        else crossfade.previous.volume = volume;
+        return;
+      }
+      audioA.volume = audioB.volume = volume;
+      if (recActive && recAudio) recAudio.volume = volume;
+    },
+    getVolume: function () {
+      return crossfade ? crossfade.volume : (recActive && recAudio ? recAudio.volume : audio.volume);
+    },
     activeMedia: function () { return (recActive && recAudio) ? recAudio : audio; }, // 歌词页进度条寻址
     currentSong: function () { return playlist[current] || null; }, // 含 bvid
     position: function () { // 队列位置（1 基），用于播放页封面上的「3 / 30」；无队列返回 null
@@ -2525,17 +2231,25 @@
   var recActive = false; // 发现池试听时，播放胶囊由实时流接管
 
   function stopTrial() {
+    mixedRadio = false;
     if (!recAudio) return;
     statFlush(); // 试听停了：听满 30s 的也落一条
     try { recAudio.pause(); } catch (e) {}
     recActive = false;
     document.body.classList.remove("trial");
-    if (normState && normState.el === recAudio) normState = null; // 均衡测量跟随真实在放的那路
+  }
+
+  function stopTrialPlayback() {
+    resetRecButtons();
+    setPlayerToggle(true);
+    if (audioA.paused && audioB.paused) document.body.classList.remove("playing");
+    if (window.BiliMusicNative && BiliMusicNative.playbackStopped) BiliMusicNative.playbackStopped();
   }
 
   /** 试听接管播放胶囊前，主音轨必须先让位（#29 第二轮：原来只在「换一条试听」时让位，
    *  同一条试听再点一次会直接 play()，于是主音轨那首和试听两首一起放）。 */
   function pauseMainTracks() {
+    stopCrossfade();
     try { audioA.pause(); audioB.pause(); } catch (e) {}
   }
 
@@ -2602,8 +2316,29 @@
     playStreamLocal(bvid, meta, btn);
   };
 
-  function playStreamLocal(bvid, meta, btn) {
+  var trialPreload = null;
+  function maybePreloadTrial(el) {
+    var seconds = crossfadeSeconds();
+    var q = window.__trialQueue;
+    var next = q && q.items[q.i + 1];
+    var remaining = el.duration - el.currentTime;
+    if (!seconds || mirror || mixedRadio || !next || next.bvid === el.dataset.bvid ||
+        !Number.isFinite(remaining) || remaining > GAPLESS_AHEAD) return;
+    if (!trialPreload || trialPreload.from !== el || trialPreload.song !== next) {
+      stopCrossfade();
+      var src = "/api/stream/" + next.bvid + (next.cid ? "?cid=" + next.cid : "");
+      var pending = new Audio();
+      pending.preload = "auto";
+      pending.src = sourceUrl(src);
+      trialPreload = { from: el, song: next, el: pending };
+    }
+    startCrossfade(el, trialPreload.el);
+  }
+
+  function playStreamLocal(bvid, meta, btn, prepared) {
     ++queueGeneration; // A new trial selection cancels any pending album preparation.
+    meta = meta || {};
+    if (!meta.radio) mixedRadio = false;
     var mCid = Number(meta && meta.cid) || 0;
     // 同一首（bvid+cid 都同）才走「续播/暂停」；多分 P 的另一集要换 src 重开
     if (recAudio && recAudio.dataset.bvid === bvid && (Number(recAudio.dataset.cid) || 0) === mCid) {
@@ -2626,9 +2361,8 @@
     pauseMainTracks(); // 主音轨让位（主音轨那首随时可切回；试听态会如实上报会话）
     cancelPreload();   // 试听接管播放：gapless 预载作废
     // v2.3 播放历史：多分 P 曲目按 meta.cid 路由（此前一律播第一分 P）
-    recAudio = new Audio(withTier("/api/stream/" + bvid + (mCid ? "?cid=" + mCid : "")));
-    normAttach(recAudio); // 试听/电台流也进均衡（挂不上图就裸放）
-    normPrepare(recAudio, { bvid: bvid, cid: mCid });
+    recAudio = prepared || new Audio(sourceUrl("/api/stream/" + bvid + (mCid ? "?cid=" + mCid : "")));
+    if (!prepared) recAudio.volume = audio.volume;
     statBegin(recAudio, { bvid: bvid, cid: mCid, duration: Number(meta.duration) || 0, coverUrl: meta.cover || "" }, meta.title || "实时流试听", meta.artist || "");
     recAudio.dataset.bvid = bvid;
     recAudio.dataset.cid = mCid;
@@ -2639,23 +2373,32 @@
     recActive = true;
     document.body.classList.add("trial");
     syncTrialUI();
+    var startedAudio = recAudio;
     recAudio.addEventListener("ended", function () {
-      if (!recActive || recAudio.dataset.bvid !== bvid) return;
+      if (!recActive || recAudio !== startedAudio) return;
       var q = window.__trialQueue;
-      if (q && q.items && q.items.length > 1) { skip(1); return; }
-      if (radioOn()) {
-        radioContinue(function () {
-          resetRecButtons();
-          setPlayerToggle(true);
-          if (audioA.paused && audioB.paused) document.body.classList.remove("playing");
-        });
+      if (trialPreload && trialPreload.from === startedAudio && q &&
+          q.items[q.i + 1] === trialPreload.song && crossfade && crossfade.started) {
+        var next = trialPreload;
+        stopCrossfade(next.el);
+        q.i++;
+        playStreamLocal(next.song.bvid, next.song, null, next.el);
+        setPlayerToggle(false);
+        reportTrial();
         return;
       }
-      resetRecButtons();
-      setPlayerToggle(true);
-      if (audioA.paused && audioB.paused) document.body.classList.remove("playing");
+      if (trialPreload) cancelPreload();
+      if (mixedRadio) { finishMixedRadio(1); return; }
+      if (q && q.items && q.items.length > 1) { skip(1, true); return; }
+      if ((q && q.searchRadio) || radioOn()) {
+        radioContinue(stopTrialPlayback, true);
+        return;
+      }
+      stopTrialPlayback();
     });
     recAudio.addEventListener("error", function () {
+      if (recAudio !== startedAudio || !recActive) return;
+      if (mixedRadio) { finishMixedRadio(1); return; }
       resetRecButtons();
       stopTrial();
       alert("试听失败：该视频可能已失效");
@@ -2675,6 +2418,8 @@
       if (!$("lyrics-panel").classList.contains("hidden")) loadLyrics(trialLyricsMeta()); // 歌词页开着：切试听歌即刷新
     });
     recAudio.addEventListener("timeupdate", function () {
+      if (!recActive || recAudio !== startedAudio) return;
+      maybePreloadTrial(startedAudio);
       statTick(); // B6：试听/电台流同样计入有效收听
       if (recActive) updateLyricHighlight(recAudio.currentTime); // 歌词跟随试听进度
       if (recActive && window.BiliMusicNative && BiliMusicNative.playbackProgress &&
@@ -2683,7 +2428,11 @@
         BiliMusicNative.playbackProgress(recAudio.currentTime || 0, Number.isFinite(recAudio.duration) ? recAudio.duration : 0);
       }
     });
+    recAudio.addEventListener("seeking", function () {
+      if (recAudio === startedAudio) cancelPreload();
+    });
     recAudio.addEventListener("pause", function () {
+      if (recAudio === startedAudio && !startedAudio.ended) stopCrossfade();
       setPlayerToggle(true);
       if (audioA.paused && audioB.paused) document.body.classList.remove("playing");
       reportTrial();
