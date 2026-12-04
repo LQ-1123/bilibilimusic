@@ -618,18 +618,8 @@
   /** 本地态播放条的 DOM 绘制（镜像态走 BiliBarMirror.paint，两者互斥）。 */
   function paintLocalBar(song) {
     $("player-cover").src = song.coverUrl;
-    // 播放条封面背景：先淡出旧背景，新封面加载后淡入
-    var bd = $("pb-backdrop");
-    if (bd) {
-      bd.classList.remove("ready");
-      if (song.coverUrl) {
-        bd.onload = function() { bd.classList.add("ready"); };
-        bd.onerror = function() {};
-        bd.src = song.coverUrl;
-      } else {
-        bd.removeAttribute("src");
-      }
-    }
+    // 播放条渐变取色
+    if (window.__pbviz) window.__pbviz.setSong(song);
     var pt = $("player-title");
     pt.textContent = song.title;
     pt.title = song.title; // 截断时悬停看全文（#12）
@@ -1917,15 +1907,8 @@
       var pos = mirrorPosition(), dur = mirrorDuration();
       var cover = $("player-cover");
       if (cover.getAttribute("src") !== (song.coverUrl || "")) cover.src = song.coverUrl || "";
-      // 串流态同步封面背景
-      var bd = $("pb-backdrop");
-      if (bd && bd.getAttribute("src") !== (song.coverUrl || "")) {
-        bd.classList.remove("ready");
-        if (song.coverUrl) {
-          bd.onload = function() { bd.classList.add("ready"); };
-          bd.src = song.coverUrl;
-        }
-      }
+      // 播放条渐变取色
+      if (window.__pbviz) window.__pbviz.setSong(song);
       var pt = $("player-title");
       if (pt.textContent !== song.title) {
         pt.textContent = song.title;
