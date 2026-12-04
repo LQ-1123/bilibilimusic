@@ -30,7 +30,7 @@ def summary() -> dict:
             select(PlayLog).order_by(PlayLog.played_at.desc()).limit(_MAX_ROWS)
         ).all()
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=now.weekday())  # 本周一（UTC，与全库口径一致）
 
@@ -48,7 +48,7 @@ def summary() -> dict:
         day_buckets[d.strftime("%Y-%m-%d")] = {"label": _fmt_day(d), "plays": 0, "minutes": 0}
 
     for r in rows:
-        at = r.played_at
+        at = r.played_at if r.played_at.tzinfo else r.played_at.replace(tzinfo=timezone.utc)
         seconds = max(0, r.listened)
         total_plays += 1
         total_minutes += seconds
@@ -137,7 +137,8 @@ def history() -> dict:
     groups: list[dict] = []
     by_label: dict[str, dict] = {}
     for r in rows[:_HISTORY_RECENT]:
-        local = r.played_at.replace(tzinfo=timezone.utc).astimezone()
+        at = r.played_at if r.played_at.tzinfo else r.played_at.replace(tzinfo=timezone.utc)
+        local = at.astimezone()
         d = local.date()
         if d == today_local:
             label = "今天"

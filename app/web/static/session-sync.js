@@ -839,7 +839,8 @@
     if (pick) pick.addEventListener("click", function (ev) { if (ev.target.closest("[data-dp-close]")) closePick(); });
     var devBtn = $("btn-device");
     if (devBtn) devBtn.addEventListener("click", function (ev) { ev.stopPropagation(); openPick(devBtn); });
-    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closePick(); });
+    window.__closeDevPick = closePick;
+    window.__isDevPickOpen = pickOpen;
     window.addEventListener("resize", function () { initMobile(); if (pickOpen()) positionPick(); });
     // Android：启动即自动找「同一账号」的电脑端，不再要求用户先点「连接」
     if (NATIVE && NATIVE.autoConnect) {

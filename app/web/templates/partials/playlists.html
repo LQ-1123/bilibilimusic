@@ -1,17 +1,24 @@
 <div class="side-sec side-pl-section"><span class="lb">资料库</span></div>
 {% for c in cards %}
 <button type="button" class="side-pl{% if c.id == 0 %} side-pl-library{% endif %}" data-pl="{{ c.id }}" data-name="{{ c.name }}"
-        data-count="{{ c.count }}" data-hue="{{ c.hue }}" style="--h:{{ c.hue }}"
+        data-count="{{ c.count }}" data-default="{{ '1' if c.default else '0' }}"
+        data-singles="{{ c.singles_count }}" data-albums="{{ c.albums_count }}"
+        data-hue="{{ c.hue }}" style="--h:{{ c.hue }}"
         onclick="openDetailFrom(this)" title="打开歌单「{{ c.name }}」">
   {% if c.id == 0 %}<svg class="sp-library-icon" aria-hidden="true"><use href="#i-note"/></svg>{% endif %}
-  <span class="sp-cov">{% if c.cover %}<img src="{{ c.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<svg width="16" height="16" aria-hidden="true"><use href="#i-note"/></svg>{% endif %}</span>
-  <span class="sp-name">{{ c.name }}</span>
+  <span class="sp-cov{% if not c.cover %} no-cov{% endif %}">{% if c.cover %}<img src="{{ c.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<svg width="16" height="16" aria-hidden="true"><use href="#i-note"/></svg>{% endif %}</span>
+  <span class="sp-info">
+    <span class="sp-name">{{ c.name }}</span>
+    <span class="sp-sub">{% if c.albums_count %}{{ c.singles_count }} 首单曲 · {{ c.albums_count }} 个合集{% else %}{{ c.count }} 首{% endif %}</span>
+  </span>
   {% if c.id != 0 %}
   <span class="cnt">{{ c.count }}</span>
+  {% if not c.default %}
   <span class="pl-rename" title="重命名（B 站收藏夹同步改名）"
         onclick="event.stopPropagation(); renamePlaylist({{ c.id }}, this.closest('.side-pl').dataset.name)">✎</span>
   <span class="pl-del" title="删除歌单（歌曲移入我的曲库，B 站收藏夹一并删除）"
         onclick="event.stopPropagation(); deletePlaylist({{ c.id }}, this.closest('.side-pl').dataset.name)">✕</span>
+  {% endif %}
   {% endif %}
 </button>
 {% if c.id == 0 %}

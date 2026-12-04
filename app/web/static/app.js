@@ -1002,7 +1002,7 @@
     }, null);
   });
   window.clearListenCache = function () {
-    window.__confirmModal("清空听歌缓存？", "只删本机缓存的音乐文件，不影响曲库、歌单与 B 站收藏。")
+    window.__confirmModal("清空听歌缓存？", "只删本机缓存的音乐文件，不影响曲库、歌单与 B 站收藏。", { okText: "清空" })
       .then(function (ok) {
         if (!ok) return;
         fetch("/api/cache/clear", { method: "POST" })
@@ -1329,14 +1329,17 @@
   var qDrawer = $("q-drawer");
   var qEnterTimer = 0;
   function drawerOpen() { return !!qDrawer && document.body.classList.contains("qside-open"); }
+  window.__closeQueueMenu = closeQueueMenu;
+  window.__isQueueMenuOpen = function () { return !!(qMenu && !qMenu.hidden); };
   window.__toggleQueueDrawer = function (force) {
     if (!qDrawer) return;
     var to = typeof force === "boolean" ? force : !drawerOpen();
     if (!to) closeQueueMenu();
     // 开合状态只挂在 body 上：右栏靠 CSS 的 translateX + visibility 过渡进出（display 切不出动画）
     document.body.classList.toggle("qside-open", to);
-    // 镜像一个标记类：back-stack.js 靠 MutationObserver 盯 #q-drawer 的 class 变化来压/出栈，
-    // 状态本体在 body 上（CSS 用它驱动位移与让位），这里只是把信号喂给观察者
+    var bq = $("btn-queue");
+    if (bq) bq.classList.toggle("on", to);
+    // 镜像一个标记类：back-stack.js 靠 MutationObserver 盯属性变化来压/出栈
     qDrawer.classList.toggle("is-open", to);
     clearTimeout(qEnterTimer);
     if (to) {
@@ -1354,11 +1357,6 @@
   };
   var qdClose = $("q-drawer-close");
   if (qdClose) qdClose.addEventListener("click", function () { window.__toggleQueueDrawer(false); });
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") return;
-    if (qMenu && !qMenu.hidden) { closeQueueMenu(); return; } // 先收行菜单，再收抽屉
-    if (drawerOpen()) window.__toggleQueueDrawer(false);
-  });
   window.__isDesktop = function () { return window.matchMedia("(min-width: 901px)").matches; };
   window.__syncQueuePills = syncQueuePills; // 详情页「电台」按钮打开电台后同步胶囊态
   // 播放页的随机 / 循环钮与队列胶囊共用同一套轴语义：换顺序、重排链、同步各处状态都收在这里
@@ -1590,6 +1588,7 @@
     if (window.__showPanel && opening) __showPanel(panel);
     else if (window.__hidePanel && !opening) __hidePanel(panel);
     else panel.classList.toggle("hidden");
+    document.body.classList.toggle("ly-open", opening);
     $("btn-lyrics").classList.toggle("on", opening);
     if (!opening) return;
     openLyricsForCurrent();
@@ -1651,6 +1650,7 @@
   $("btn-lyrics-close").addEventListener("click", function () {
     if (window.__hidePanel) __hidePanel($("lyrics-panel"));
     else $("lyrics-panel").classList.add("hidden");
+    document.body.classList.remove("ly-open");
     $("btn-lyrics").classList.remove("on");
   });
 
@@ -2189,7 +2189,8 @@
   window.deletePlaylist = async function (id, name) {
     var ok = window.__confirmModal
       ? await window.__confirmModal("删除歌单「" + name + "」？",
-          "歌单内的歌曲会移入「我的曲库」（不会丢失）；对应的 B 站收藏夹 bilimusic- " + name + " 将一并删除；歌曲的 B 站收藏会后台转移到主夹。")
+          "歌单内的歌曲会移入「我的曲库」（不会丢失）；对应的 B 站收藏夹 bilimusic- " + name + " 将一并删除；歌曲的 B 站收藏会后台转移到主夹。",
+          { okText: "删除" })
       : confirm("删除歌单「" + name + "」？\n\n· 歌单内的歌曲会移入「我的曲库」（不会丢失）\n· 对应的 B 站收藏夹 bilimusic- " + name + " 将一并删除\n· 歌曲的 B 站收藏会转移到主夹（后台进行）");
     if (!ok) return;
     var resp = await webFormPost("/web/playlists/delete", new URLSearchParams({ id: id }));

@@ -1,8 +1,13 @@
 """数据库模型与引擎（SQLite + SQLModel）。"""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel, UniqueConstraint
+
+
+def utc_now() -> datetime:
+    """Return current UTC timestamp with tzinfo for SQLModel UTCDateTime."""
+    return datetime.now(timezone.utc)
 
 
 class Playlist(SQLModel, table=True):
@@ -15,7 +20,7 @@ class Playlist(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(unique=True)
     folder_ids: str = "[]"
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class Album(SQLModel, table=True):
@@ -30,7 +35,7 @@ class Album(SQLModel, table=True):
     cover_url: str = ""
     total_pages: int = 0
     materialized_pages: int = 0
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class Song(SQLModel, table=True):
@@ -56,7 +61,7 @@ class Song(SQLModel, table=True):
     track_no: int = 0
     # #37：多 P「合集」的子作品默认不入曲库（collected=False），在合集容器里逐个收藏才置 1
     collected: bool = Field(default=True, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class RecPool(SQLModel, table=True):
@@ -74,8 +79,8 @@ class RecPool(SQLModel, table=True):
     cover_url: str = ""
     seed_bvid: str = ""  # 由哪首歌推荐而来
     genre: str = ""  # 风格分类：摇滚/R&B/流行/民谣/说唱/电子/古风/爵士；空 = 未归类
-    added_at: datetime = Field(default_factory=datetime.utcnow)
-    expires_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    added_at: datetime = Field(default_factory=utc_now)
+    expires_at: datetime = Field(default_factory=utc_now, index=True)
 
 
 class ImportTask(SQLModel, table=True):
@@ -85,7 +90,7 @@ class ImportTask(SQLModel, table=True):
     progress: int = 0  # 0-100
     error: str | None = None
     song_id: int | None = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class TrackAnalysisRow(SQLModel, table=True):
@@ -96,7 +101,7 @@ class TrackAnalysisRow(SQLModel, table=True):
     duration: float = 0
     version: int = 0
     data: str  # TrackAnalysis JSON
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class LoudnessRow(SQLModel, table=True):
@@ -107,7 +112,7 @@ class LoudnessRow(SQLModel, table=True):
     cid: int = Field(default=0, primary_key=True)
     db: float = -16.0  # 整曲响度（RMS dBFS，负值）
     duration: float = 0
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=utc_now)
 
 
 class PlayLog(SQLModel, table=True):
@@ -124,4 +129,4 @@ class PlayLog(SQLModel, table=True):
     duration: int = 0  # 歌曲时长（秒）
     listened: int = 0  # 实际收听秒数（分钟统计用真实值，不是拿时长凑）
     cover: str = ""  # 播放历史页封面（v2.3：起播时随流水落账；老流水由 view 接口懒补回写）
-    played_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    played_at: datetime = Field(default_factory=utc_now, index=True)

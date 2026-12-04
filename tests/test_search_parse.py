@@ -22,6 +22,11 @@ def test_strip_highlight_plain_title_untouched():
     assert strip_highlight("普通标题") == "普通标题"
 
 
+def test_strip_highlight_unescapes_html_entities():
+    raw = '<em class="keyword">陶喆</em>《I&#x27;m OK》R&amp;B &quot;Live&quot;'
+    assert strip_highlight(raw) == "陶喆《I'm OK》R&B \"Live\""
+
+
 def test_duration_minutes_seconds():
     assert parse_duration_text("4:12") == 252
 

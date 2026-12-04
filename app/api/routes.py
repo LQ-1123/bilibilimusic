@@ -10,7 +10,7 @@ import logging
 import platform
 import re
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -1453,7 +1453,7 @@ async def save_loudness(payload: LoudnessIn) -> dict:
             row = LoudnessRow(bvid=payload.bvid, cid=payload.cid)
         row.db = payload.db
         row.duration = payload.duration
-        row.updated_at = datetime.utcnow()
+        row.updated_at = datetime.now(timezone.utc)
         session.add(row)
         session.commit()
     return {"ok": True}

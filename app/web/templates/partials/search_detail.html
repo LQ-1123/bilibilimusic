@@ -1,11 +1,20 @@
 {% if error %}
-<div class="sr-back"><button type="button" onclick="goHome()">‹ 返回</button></div>
+<div class="sr-back">
+  <button type="button" onclick="closeDetailTo()">‹ 返回</button>
+  {% if q %}<button type="button" class="sr-query-pill" data-q="{{ q }}" onclick="editSearchQuery(this.dataset.q)" title="点击修改搜索词">{{ q }} ✎</button>{% endif %}
+</div>
 <div class="empty">B 站搜索失败：{{ error }}</div>
 {% elif not ups and not collections and not songs %}
-<div class="sr-back"><button type="button" onclick="goHome()">‹ 返回</button></div>
+<div class="sr-back">
+  <button type="button" onclick="closeDetailTo()">‹ 返回</button>
+  {% if q %}<button type="button" class="sr-query-pill" data-q="{{ q }}" onclick="editSearchQuery(this.dataset.q)" title="点击修改搜索词">{{ q }} ✎</button>{% endif %}
+</div>
 <div class="empty">没有找到「{{ q }}」相关的 UP 主、合集或音乐。</div>
 {% else %}
-<div class="sr-back"><button type="button" onclick="goHome()">‹ 返回</button></div>
+<div class="sr-back">
+  <button type="button" onclick="closeDetailTo()">‹ 返回</button>
+  {% if q %}<button type="button" class="sr-query-pill" data-q="{{ q }}" onclick="editSearchQuery(this.dataset.q)" title="点击修改搜索词">{{ q }} ✎</button>{% endif %}
+</div>
 
 {% if ups %}
 <div class="sec">

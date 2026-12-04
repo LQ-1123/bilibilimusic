@@ -4,6 +4,7 @@ import asyncio
 import math
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
@@ -88,6 +89,7 @@ def _song_ctx(s) -> dict:
         "audio_url": d["audioUrl"],
         # #36：多分 P 曲目在曲库列表里给一个「进专辑」入口
         "album_id": getattr(s, "album_id", None),
+        "track_no": getattr(s, "track_no", 0),
         # #37：合集容器里据此显示「收藏 / 移出曲库」
         "collected": bool(getattr(s, "collected", True)),
     }
@@ -140,19 +142,20 @@ def _playlist_cards() -> tuple[list[dict], int]:
                 if not newest_cover:
                     newest_cover = url
     cards = [{
-        "id": 0, "name": "全部歌曲", "count": len(singles) + album_count, "default": False, "hue": 340,
+        "id": 0, "name": "全部歌曲", "count": len(singles) + album_count,
+        "singles_count": len(singles), "albums_count": album_count,
+        "default": False, "hue": 340,
         "cover": covers.get(0, newest_cover),
     }]
     for i, p in enumerate(pls):
-        base = counts.get(p.id, 0)
-        if p.name == playlists.DEFAULT_NAME:
-            base += album_count  # 默认「我的曲库」= B 站收藏夹：多 P 合集算条目
-        elif not album_count:
-            pass
+        singles_n = counts.get(p.id, 0)
+        albums_n = album_count if p.name == playlists.DEFAULT_NAME else 0
         cards.append({
             "id": p.id,
             "name": p.name,
-            "count": base,
+            "count": singles_n + albums_n,
+            "singles_count": singles_n,
+            "albums_count": albums_n,
             "default": p.name == playlists.DEFAULT_NAME,
             "hue": _HUES[i % len(_HUES)],
             "cover": covers.get(p.id, ""),
@@ -396,7 +399,7 @@ async def rec_playlists_partial(request: Request):
 
 
 @router.get("/partials/recommend-shelves", response_class=HTMLResponse)
-async def recommend_shelves_partial(request: Request):
+async def recommend_shelves_partial(request: Request, only: str = ""):
     """推荐页货架：除「每日精选」（已单独成列表）外的每个歌单一条横栏——B站音乐区电台 + 各风格精选。"""
     gate = _login_redirect(request)
     if gate:
@@ -421,10 +424,11 @@ async def recommend_shelves_partial(request: Request):
         items = await zone.items_for(bili, key)
         if items:
             shelves.append({"name": name, "cards": [_card(i) for i in items[:15]]})
-    for g in recs.GENRE_KEYWORDS:
-        items = recs.list_items(genre=g)
-        if items:
-            shelves.append({"name": f"{g}精选", "cards": [_card(i) for i in items[:15]]})
+    if only != "zone":
+        for g in recs.GENRE_KEYWORDS:
+            items = recs.list_items(genre=g)
+            if items:
+                shelves.append({"name": f"{g}精选", "cards": [_card(i) for i in items[:15]]})
     return templates.TemplateResponse(request, "partials/recommend_shelves.html", {"shelves": shelves})
 
 
@@ -456,6 +460,7 @@ async def rec_genre_tracks_partial(request: Request, genre: str = "daily", layou
         ]
     else:
         rows = recs.list_items(genre=genre)[:30]
+        seen = {i.bvid for i in rows}
         ctx_items = [
             {
                 "bvid": i.bvid, "title": i.title, "artist": i.artist,
@@ -464,6 +469,18 @@ async def rec_genre_tracks_partial(request: Request, genre: str = "daily", layou
             }
             for i in rows
         ]
+        if genre in recs.GENRE_KEYWORDS and len(ctx_items) < 15:
+            for e in await zone.genre_items(request.state.bili, genre):
+                if e["bvid"] in seen:
+                    continue
+                seen.add(e["bvid"])
+                ctx_items.append({
+                    "bvid": e["bvid"], "title": e["title"], "artist": e["artist"],
+                    "duration_text": _fmt_duration(e["duration"]),
+                    "cover_url": e["cover_url"], "genre": e["genre"],
+                })
+                if len(ctx_items) >= 30:
+                    break
     template = {
         "cards": "partials/rec_cards.html",
         "dcols": "partials/daily_columns.html",
@@ -660,6 +677,46 @@ def recent_partial(request: Request):
     return templates.TemplateResponse(request, "partials/recent_rack.html", {"recent": recent})
 
 
+def _aware_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+@router.get("/partials/library-recent", response_class=HTMLResponse)
+def library_recent_partial(request: Request):
+    """资料库「最近添加」双列网格：混排最新单曲与专辑/合集（按添加时间倒序）。"""
+    gate = _login_redirect(request)
+    if gate:
+        return gate
+    singles = [s for s in library.list_songs(limit=30) if not s.album_id]
+    with new_session() as session:
+        albums = session.exec(select(Album).order_by(Album.created_at.desc()).limit(20)).all()
+    items = []
+    for s in singles:
+        d = _song_ctx(s)
+        items.append({
+            "kind": "song",
+            "id": s.id,
+            "title": d["title"],
+            "artist": d["artist"],
+            "cover_url": d["cover_url"],
+            "created_at": _aware_utc(getattr(s, "created_at", None)),
+        })
+    for a in albums:
+        items.append({
+            "kind": "album",
+            "id": a.id,
+            "title": a.title,
+            "artist": a.artist,
+            "cover_url": https_media_url(a.cover_url),
+            "count_text": f"{a.total_pages} 个作品" if a.kind == "series" else f"{a.total_pages} 首",
+            "created_at": _aware_utc(getattr(a, "created_at", None)),
+        })
+    items.sort(key=lambda x: x["created_at"], reverse=True)
+    return templates.TemplateResponse(request, "partials/library_recent.html", {"items": items[:16]})
+
+
 @router.get("/partials/stats-view", response_class=HTMLResponse)
 async def stats_view_partial(request: Request):
     """播放历史（v2.3 重设计）：桌面侧边栏独立视图——累计时长 + 最常听歌单 + 最近流水
@@ -735,8 +792,26 @@ def album_tracks_partial(request: Request, album_id: int):
         return gate
     with new_session() as session:
         album = session.get(Album, album_id)
-        songs = session.exec(select(Song).where(Song.album_id == album_id).order_by(Song.track_no)).all() if album else []
-    return templates.TemplateResponse(request, "partials/album_tracks.html", {"album": album, "songs": [_song_ctx(s) for s in songs], "has_more": False})
+        songs = (
+            session.exec(select(Song).where(Song.album_id == album_id).order_by(Song.track_no)).all()
+            if album
+            else []
+        )
+    if album is None:
+        visible: list = []
+        has_more = False
+    elif album.kind == "series":
+        visible = list(songs)
+        has_more = False
+    else:
+        limit = album.materialized_pages or 0
+        visible = [s for s in songs if s.track_no <= limit] if limit > 0 else []
+        has_more = limit < (album.total_pages or 0)
+    return templates.TemplateResponse(
+        request,
+        "partials/album_tracks.html",
+        {"album": album, "songs": [_song_ctx(s) for s in visible], "has_more": has_more},
+    )
 
 
 async def _web_search_all(bili, q: str) -> tuple[list[dict], list[dict]]:
@@ -984,6 +1059,58 @@ async def web_import(
     )
     resp.headers["HX-Trigger"] = "refreshSongs"
     return resp
+
+
+SEARCH_CATEGORIES: list[dict[str, object]] = [
+    {"key": "华语流行", "name": "华语流行", "hue": 344, "bg": "linear-gradient(140deg, #ff5d85 0%, #f03264 100%)"},
+    {"key": "rank", "name": "B站热歌榜", "hue": 352, "bg": "linear-gradient(140deg, #fa2d48 0%, #c81d46 100%)"},
+    {"key": "hiphop", "name": "嘻哈 / 说唱", "hue": 222, "bg": "linear-gradient(140deg, #5e97f6 0%, #2f6ce0 100%)"},
+    {"key": "R&B", "name": "R&B", "hue": 266, "bg": "linear-gradient(140deg, #a67ef2 0%, #7348cf 100%)"},
+    {"key": "摇滚金属", "name": "摇滚金属", "hue": 10, "bg": "linear-gradient(140deg, #ff5436 0%, #bd2216 100%)"},
+    {"key": "古风", "name": "古风", "hue": 190, "bg": "linear-gradient(140deg, #32b4c9 0%, #1a788f 100%)"},
+    {"key": "静心", "name": "静心 / 助眠", "hue": 276, "bg": "linear-gradient(140deg, #742f96 0%, #41165e 100%)"},
+    {"key": "古典", "name": "古典", "hue": 34, "bg": "linear-gradient(140deg, #df9b56 0%, #9f5a1e 100%)"},
+    {"key": "蓝调", "name": "蓝调 / 爵士", "hue": 210, "bg": "linear-gradient(140deg, #4b82b5 0%, #264d75 100%)"},
+    {"key": "s-cover", "name": "热门翻唱", "hue": 320, "bg": "linear-gradient(140deg, #e855b5 0%, #ad247d 100%)"},
+    {"key": "s-piano", "name": "钢琴·纯音乐", "hue": 156, "bg": "linear-gradient(140deg, #27966e 0%, #135e43 100%)"},
+    {"key": "s-edm", "name": "电子舞曲", "hue": 245, "bg": "linear-gradient(140deg, #6559ee 0%, #372cb0 100%)"},
+]
+
+
+@router.get("/partials/search-categories", response_class=HTMLResponse)
+async def search_categories_partial(request: Request):
+    """Mobile search browse category grid built without blocking on external requests."""
+    gate = _login_redirect(request)
+    if gate:
+        return gate
+    cats = []
+    for spec in SEARCH_CATEGORIES:
+        key = str(spec["key"])
+        if zone.is_zone_key(key):
+            cached = zone.peek_cached(key)
+            covers = [i["cover_url"] for i in cached[:4] if i.get("cover_url")]
+            count: int | str = len(cached) if cached else "实时"
+        else:
+            pool = recs.list_items(genre=key, limit=30)
+            covers = [i.cover_url for i in pool[:4] if i.cover_url]
+            if not covers:
+                cached = zone.peek_cached(f"genre:{key}")
+                covers = [i["cover_url"] for i in cached[:4] if i.get("cover_url")]
+                count = len(cached) if cached else "实时"
+            else:
+                count = len(pool)
+        cats.append({
+            "key": key,
+            "name": spec["name"],
+            "hue": spec["hue"],
+            "bg": spec["bg"],
+            "cover": covers[0] if covers else "",
+            "covers": "|".join(covers),
+            "count": count,
+        })
+    return templates.TemplateResponse(
+        request, "partials/search_categories.html", {"categories": cats}
+    )
 
 
 @router.get("/login", response_class=HTMLResponse)

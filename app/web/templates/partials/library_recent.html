@@ -1,0 +1,21 @@
+{% if items %}
+<div class="mlib-grid">
+  {% for item in items %}
+  {% if item.kind == 'album' %}
+  <button type="button" class="mlib-card" data-album="{{ item.id }}" data-name="{{ item.title }}" onclick="openDetailFrom(this)" title="{{ item.title }}">
+    <span class="mlib-cov"><img src="{{ item.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+    <span class="mlib-t1">{{ item.title }}</span>
+    <span class="mlib-t2">{{ item.artist }}</span>
+  </button>
+  {% else %}
+  <button type="button" class="mlib-card" data-play="{{ item.id }}" title="{{ item.title }}">
+    <span class="mlib-cov"><img src="{{ item.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+    <span class="mlib-t1">{{ item.title }}</span>
+    <span class="mlib-t2">{{ item.artist }}</span>
+  </button>
+  {% endif %}
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">还没有收藏任何歌曲或专辑</div>
+{% endif %}

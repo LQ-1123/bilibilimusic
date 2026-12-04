@@ -2,6 +2,11 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
 
   // Tauri 桌面端（#20/#24）：macOS Overlay 标题栏——红绿灯由系统画。
   // 拖动改由 Tauri 内置的 data-tauri-drag-region 处理（见 base.html 的 #topbar 与 .tb-drag），
@@ -122,6 +127,8 @@
     document.querySelectorAll(".side-nav .side-item").forEach(function (b) {
       b.classList.toggle("on", b === btn);
     });
+    detailOrigin = "home";
+    syncMobileTabs(nav === "stats" ? "history" : "home");
   };
 
   // ---------- UP 主视图：左列表（拼音排序/头像懒解析）+ 右详情 ----------
@@ -160,16 +167,19 @@
       if (!info && bvid) {
         try {
           var r = await fetch("/web/up/resolve?bvid=" + encodeURIComponent(bvid));
+          cache = upFaceCache();
           if (r.ok) {
             info = await r.json();
-            cache = upFaceCache();
             cache[name] = info;
-            try { sessionStorage.setItem("bmUpFaces", JSON.stringify(cache)); } catch (e) {}
+          } else {
+            info = { failed: true };
+            cache[name] = info;
           }
+          try { sessionStorage.setItem("bmUpFaces", JSON.stringify(cache)); } catch (e) {}
         } catch (e) {}
       }
       ava.dataset.done = "1";
-      if (info && info.face) {
+      if (info && !info.failed && info.face) {
         ava.innerHTML = '<img src="' + escUp(info.face) + '" alt="" referrerpolicy="no-referrer">';
       }
     }
@@ -192,16 +202,19 @@
     if (!info && bvid) {
       try {
         var r = await fetch("/web/up/resolve?bvid=" + encodeURIComponent(bvid));
+        var cache = upFaceCache();
         if (r.ok) {
           info = await r.json();
-          var cache = upFaceCache();
           cache[name] = info;
-          try { sessionStorage.setItem("bmUpFaces", JSON.stringify(cache)); } catch (e) {}
+        } else {
+          info = { failed: true };
+          cache[name] = info;
         }
+        try { sessionStorage.setItem("bmUpFaces", JSON.stringify(cache)); } catch (e) {}
       } catch (e) {}
     }
-    var face = info ? info.face || "" : "";
-    var hue = info ? info.hue : null;
+    var face = (info && !info.failed) ? info.face || "" : "";
+    var hue = (info && !info.failed) ? info.hue : null;
     var avaHtml = face
       ? '<img class="upv-face" src="' + escUp(face) + '" alt="" referrerpolicy="no-referrer">'
       : '<div class="upv-face"></div>';
@@ -336,6 +349,7 @@
       host.classList.toggle("pop-open", v);
       btn.setAttribute("aria-expanded", String(v));
     };
+    window.__closeUserPop = function () { setOpen(false); };
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
       setOpen(!host.classList.contains("pop-open"));
@@ -344,11 +358,10 @@
     document.addEventListener("click", function (e) {
       if (!e.target.closest(".user-pop")) setOpen(false);
     });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
     // #41 退出登录：桌面侧栏弹层与手机账号页共用一份逻辑（带二次确认，避免误触清掉凭据）
     window.logoutNow = function () {
       var ask = window.__confirmModal
-        ? window.__confirmModal("退出登录", "本机保存的 B 站凭据会被清除。曲库仍在 B 站收藏夹里，重新登录即可同步回来。")
+        ? window.__confirmModal("退出登录", "本机保存的 B 站凭据会被清除。曲库仍在 B 站收藏夹里，重新登录即可同步回来。", { okText: "退出登录" })
         : Promise.resolve(window.confirm("退出登录？"));
       ask.then(function (ok) {
         if (!ok) return;
@@ -362,10 +375,53 @@
   })();
 
   // ---------- 导航 ----------
+  var searchReturnTab = "home";
+  var searchReturnView = "home";
+  var SEARCH_TAB_ICONS = {
+    home: "#i-home",
+    library: "#i-note",
+    history: "#i-history",
+    account: "#i-user",
+  };
+  function reduceMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  function syncMobileSearchPill(q) {
+    var val = typeof q === "string" ? q : (($("search") && $("search").value.trim()) || "");
+    var ph = $("m-orb-ph"), clr = $("m-orb-clr"), tbSearch = $("tbSearch");
+    if (ph) {
+      ph.textContent = val || "搜索曲库 / B 站";
+      ph.classList.toggle("has-q", !!val);
+    }
+    if (clr) clr.hidden = !val;
+    if (tbSearch) tbSearch.classList.toggle("has-q", !!val);
+  }
+  function clearMobileSearchState() {
+    var input = $("search"), drop = $("search-drop"), tb = $("topbar"), bd = $("m-search-backdrop"), sr = $("sr-body");
+    var quick = $("sd-quick");
+    if (window.__resetMobileSearchDrop) window.__resetMobileSearchDrop();
+    if (drop) { drop.hidden = true; drop.style.bottom = ""; drop.classList.remove("link-mode"); }
+    if (quick) quick.hidden = true;
+    if (bd) bd.hidden = true;
+    if (tb) { tb.classList.remove("searching"); tb.style.bottom = ""; }
+    document.body.classList.remove("msearch-input", "msearch-has-q", "msearch-results", "msearch-browse", "msearching");
+    if (window.__searchBarPortal) window.__searchBarPortal(false);
+    if (input) { input.value = ""; input.blur(); }
+    if (sr) sr.innerHTML = "";
+    syncMobileSearchPill("");
+  }
+  function syncMobileTabs(tabName) {
+    if (!tabName) return;
+    document.body.dataset.mtab = tabName;
+    document.querySelectorAll(".m-tab").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.mtab === tabName);
+    });
+  }
   function collapseOverlays() {
     var up = $("up-panel"), ly = $("lyrics-panel");
     if (up) window.__hidePanel(up);
-    if (ly) { window.__hidePanel(ly); ly.classList.remove("showlyrics"); var bl = $("btn-lyrics"); if (bl) bl.classList.remove("on"); }
+    if (ly) { window.__hidePanel(ly); ly.classList.remove("showlyrics"); document.body.classList.remove("ly-open"); var bl = $("btn-lyrics"); if (bl) bl.classList.remove("on"); }
+    if (window.__closeUserPop) window.__closeUserPop();
   }
 
   // 主页 htmx 区段兜底重拉（幂等：仅容器空时拉，#17——隐藏期间 load/revealed 触发器可能没跑过）
@@ -373,7 +429,9 @@
     if (!window.htmx) return;
     [
       ["recpl-rack", "/partials/rec-playlists"],
+      ["home-daily", "/partials/rec-genre-tracks?genre=daily&layout=dcols"],
       ["recent-rack", "/partials/recent"],
+      ["zone-shelves", "/partials/recommend-shelves?only=zone"],
       ["genre-shelves", "/partials/genre-shelves"],
     ].forEach(function (it) {
       var box = $(it[0]);
@@ -384,30 +442,160 @@
   }
 
   // 详情态统一出口（#17）：view 还原 home、清 detail 标记；Tab 切换共用（未在详情态时空操作）
-  // #34：关闭详情页时按来源回到原视图（从「资料库」进的歌单详情，返回应回资料库而不是主页）
+  // #34：关闭详情页时按来源回到原视图（从「资料库」及其子页进的详情，返回应回来源页而不是主页）
   window.closeDetailTo = function () {
-    if ($("app").dataset.view === "detail" && detailOrigin === "library") {
+    var cur = $("app").dataset.view;
+    if (cur === "search-browse") {
+      if (window.exitMobileSearch) window.exitMobileSearch();
+      return;
+    }
+    if (cur === "detail" && detailOrigin === "search") {
+      $("app").dataset.view = "search";
+      document.body.classList.remove("in-detail");
+      if (window.switchView) switchView("search");
+      if (mainEl) mainEl.scrollTop = 0;
+      return;
+    }
+    if (cur === "search" && document.body.classList.contains("msearch-results")) {
+      if (window.__exitMobileSearchResults) window.__exitMobileSearchResults();
+      else if (window.goHome) goHome();
+      return;
+    }
+    if (cur === "search" && document.body.classList.contains("msearch-browse")) {
+      $("app").dataset.view = "search-browse";
+      document.body.classList.remove("in-detail");
+      if (window.switchView) switchView("search-browse");
+      document.body.dataset.mtab = "search";
+      if (mainEl) mainEl.scrollTop = 0;
+      return;
+    }
+    if (cur === "detail" && detailOrigin === "search-browse") {
+      $("app").dataset.view = "search-browse";
+      document.body.classList.remove("in-detail");
+      if (window.switchView) switchView("search-browse");
+      document.body.dataset.mtab = "search";
+      if (mainEl) mainEl.scrollTop = 0;
+      return;
+    }
+    if (cur === "lib-playlists" || cur === "lib-albums") {
+      detailOrigin = "library";
       $("app").dataset.view = "library";
       document.body.classList.remove("in-detail");
       if (window.switchView) switchView("library");
-      var nav = document.querySelector('.m-tab[data-mtab="library"]');
-      if (nav) {
-        document.querySelectorAll(".m-tab").forEach(function (b) { b.classList.toggle("on", b === nav); });
-      }
+      syncMobileTabs("library");
+      return;
+    }
+    if (cur === "detail" && (detailOrigin === "library" || detailOrigin === "lib-playlists" || detailOrigin === "lib-albums")) {
+      var backTo = detailOrigin;
+      $("app").dataset.view = backTo;
+      document.body.classList.remove("in-detail");
+      if (window.switchView) switchView(backTo);
+      syncMobileTabs("library");
       return;
     }
     if (window.goHome) goHome();
   };
 
-  // #34：手机端「资料库」Tab —— 列出所有歌单（复用 /partials/playlists 片段）
-  window.openLibraryTab = function () {
+  var libPlSort = "default";
+  function applyLibPlaylistSort() {
+    var box = $("mlib-pls");
+    if (!box) return;
+    var rows = Array.prototype.slice.call(box.querySelectorAll(".side-pl:not(.side-pl-library)"));
+    if (!rows.length) return;
+    rows.sort(function (a, b) {
+      if (libPlSort === "count") {
+        var diff = Number(b.dataset.count || 0) - Number(a.dataset.count || 0);
+        if (diff) return diff;
+      } else if (libPlSort === "name") {
+        try { return (a.dataset.name || "").localeCompare(b.dataset.name || "", "zh-Hans-CN"); }
+        catch (e) { return (a.dataset.name || "").localeCompare(b.dataset.name || ""); }
+      } else {
+        var ad = a.dataset.default === "1" ? 0 : 1;
+        var bd = b.dataset.default === "1" ? 0 : 1;
+        if (ad !== bd) return ad - bd;
+        return Number(a.dataset.pl || 0) - Number(b.dataset.pl || 0);
+      }
+      return 0;
+    });
+    rows.forEach(function (r) { box.appendChild(r); });
+  }
+  window.filterLibPlaylists = function () {
+    var input = $("mlib-pl-search"), box = $("mlib-pls"), empty = $("mlib-pls-empty"), clr = $("mlib-pl-clear");
+    if (!box) return;
+    var q = input ? input.value.trim().toLowerCase() : "";
+    if (clr) clr.hidden = !q;
+    var shown = 0;
+    box.querySelectorAll(".side-pl:not(.side-pl-library)").forEach(function (el) {
+      var name = (el.dataset.name || "").toLowerCase();
+      var match = !q || name.indexOf(q) !== -1;
+      el.hidden = !match;
+      if (match) shown++;
+    });
+    if (empty) empty.hidden = shown > 0;
+  };
+  window.clearLibPlaylistSearch = function () {
+    var input = $("mlib-pl-search");
+    if (input) { input.value = ""; input.focus(); }
+    window.filterLibPlaylists();
+  };
+  window.cycleLibPlaylistSort = function () {
+    var order = ["default", "count", "name"];
+    var labels = { default: "默认", count: "曲目数", name: "名称" };
+    libPlSort = order[(order.indexOf(libPlSort) + 1) % order.length];
+    applyLibPlaylistSort();
+    var btn = $("mlib-pl-sort");
+    if (btn) {
+      btn.classList.toggle("on", libPlSort !== "default");
+      btn.title = "排序方式：" + labels[libPlSort];
+    }
+  };
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    if (e.target && e.target.id === "mlib-pls") {
+      if (libPlSort !== "default") applyLibPlaylistSort();
+      window.filterLibPlaylists();
+    }
+  });
+
+  window.openLibSection = function (kind) {
     collapseOverlays();
+    detailOrigin = "library";
+    var viewName = "lib-" + kind;
+    $("app").dataset.view = viewName;
+    document.body.classList.remove("in-detail");
+    syncMobileTabs("library");
+    if (window.switchView) switchView(viewName);
+    if (window.htmx) {
+      if (kind === "playlists") {
+        var pls = $("mlib-pls");
+        if (pls && !pls.children.length) htmx.ajax("GET", "/partials/playlists", { target: "#mlib-pls", swap: "innerHTML" });
+        else window.filterLibPlaylists();
+      } else if (kind === "albums") {
+        var albs = $("mlib-albums");
+        if (albs && !albs.children.length) htmx.ajax("GET", "/partials/albums", { target: "#mlib-albums", swap: "innerHTML" });
+      }
+    }
+    if (mainEl) mainEl.scrollTop = 0;
+  };
+
+  window.openAllSongsFromLibrary = function () {
+    var el = document.querySelector('#playlists-bar .side-pl[data-pl="0"]') ||
+             document.querySelector('#mlib-pls .side-pl[data-pl="0"]') ||
+             { dataset: { pl: "0", name: "全部歌曲", count: "0", hue: "340" } };
+    if (window.openDetailFrom) window.openDetailFrom(el);
+  };
+
+  // #34：手机端「资料库」Tab —— Apple Music 风格资料库首页
+  window.openLibraryTab = function () {
+    clearMobileSearchState();
+    collapseOverlays();
+    detailOrigin = "library";
     $("app").dataset.view = "library";
     document.body.classList.remove("in-detail");
+    syncMobileTabs("library");
     if (window.switchView) switchView("library");
-    var box = $("mlib-pls");
-    if (box && !box.children.length && window.htmx) {
-      htmx.ajax("GET", "/partials/playlists", { target: "#mlib-pls", swap: "innerHTML" });
+    var rec = $("mlib-recent");
+    if (rec && !rec.children.length && window.htmx) {
+      htmx.ajax("GET", "/partials/library-recent", { target: "#mlib-recent", swap: "innerHTML" });
     }
     if (mainEl) mainEl.scrollTop = 0;
   };
@@ -420,11 +608,14 @@
     if (window.switchView) switchView("home");
   }
   window.goHome = function () {
+    clearMobileSearchState();
     collapseOverlays();
+    detailOrigin = "home";
     $("app").dataset.view = "home"; // 无条件回主页：详情/搜索/推荐视图都由此退出
     document.body.classList.remove("in-detail");
     var sr = $("sr-body"); // #32：清掉搜索详情结果，避免退回主页后残留
     if (sr) sr.innerHTML = "";
+    syncMobileTabs("home");
     if (window.switchView) switchView("home");
     rehydrateHome();
     var nav = $("navHome");
@@ -510,7 +701,7 @@
     $("dt-delete-album").hidden = false;
     $("dt-eyebrow").textContent = "专辑";
     $("dt-title").textContent = dtState.name;
-    $("dt-crumb").textContent = "主页 / " + dtState.name;
+    $("dt-crumb").textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + dtState.name;
     $("dt-meta").textContent = "正在加载专辑…";
     var cover = document.querySelector("#dt-hero .dt-cvr");
     cover.classList.remove("mosaic-host"); cover.replaceChildren();
@@ -525,7 +716,7 @@
       dtState.name = album.title; dtState.bvid = album.sourceBvid || album.bvid; dtState.albumKind = album.kind;
       dtState.shareUrl = album.shareUrl || "";  // #25：后端已拼好的真实 B 站链接（系列缺 mid 时为空）
       $("dt-title").textContent = album.title;
-      $("dt-crumb").textContent = "主页 / " + album.title;
+      $("dt-crumb").textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + album.title;
       $("dt-eyebrow").textContent = isSeries ? "合集" : "专辑";
       $("dt-meta").textContent = album.artist + " · " + album.totalPages + (isSeries ? " 个作品" : " 首 · 按分 P 顺序");
       var img = document.createElement("img"); img.src = album.coverUrl; img.alt = ""; img.referrerPolicy = "no-referrer";
@@ -558,7 +749,8 @@
       (isSeries ? "删除合集「" : "删除专辑「") + dtState.name + "」？",
       isSeries
         ? "将取消这些视频的 B 站收藏（失败会稍后自动重试），并删除整个合集容器及其本地曲目。"
-        : "将取消这个视频的 B 站收藏，并删除整张专辑及其本地曲目。仅移除一首歌请使用曲目行的隐藏按钮。"
+        : "将取消这个视频的 B 站收藏，并删除整张专辑及其本地曲目。仅移除一首歌请使用曲目行的隐藏按钮。",
+      { okText: "删除" }
     );
     if (!confirmed) return;
     try {
@@ -582,9 +774,17 @@
       d.pl === "0" ? "ALL · 全部收藏" :
       d.default === "1" ? "MAIN · 默认歌单 · bilimusic 夹" : "PLAYLIST · bilimusic-" + d.name + " 夹";
     document.getElementById("dt-title").textContent = d.name;
-    document.getElementById("dt-meta").innerHTML =
-      "<b>" + d.count + " 首</b><span>·</span><span>已同步 B 站收藏夹</span>";
-    document.getElementById("dt-crumb").textContent = (detailOrigin === "library" ? "资料库 / " : "主页 / ") + d.name;
+    var metaEl = document.getElementById("dt-meta");
+    var singles = Number(d.singles), albums = Number(d.albums);
+    if (!isNaN(singles) && !isNaN(albums) && albums > 0) {
+      metaEl.innerHTML =
+        "<b>" + escapeHtml(singles) + " 首单曲</b><span>·</span><span>" +
+        escapeHtml(albums) + " 个合集</span><span>·</span><span>已同步 B 站收藏夹</span>";
+    } else {
+      metaEl.innerHTML =
+        "<b>" + escapeHtml(d.count) + " 首</b><span>·</span><span>已同步 B 站收藏夹</span>";
+    }
+    document.getElementById("dt-crumb").textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + d.name;
     // 封面：取歌单内真实视频封面做艺术化拼贴（无封面/请求失败回退渐变底）
     var cvr0 = document.querySelector("#dt-hero .dt-cvr");
     if (cvr0) { cvr0.classList.remove("mosaic-host"); cvr0.innerHTML = ""; }
@@ -670,12 +870,16 @@
 
   window.openDetailFrom = function (el, autoplay) {
     collapseOverlays(); // 侧栏常驻后：进详情前收起全屏覆盖层（艺术家页/歌词页）
-    detailOrigin = $("app").dataset.view === "library" ? "library" : "home"; // #34：记来源
+    var cur = $("app").dataset.view;
+    detailOrigin = (cur === "library" || cur === "lib-playlists" || cur === "lib-albums" || cur === "search-browse" || cur === "search") ? cur : "home"; // #34：记来源
     if (el.dataset.album !== undefined) { fillAlbumDetail(el); return; }
     // 先选中歌单（决定收藏目标 + 主页列表联动），再进详情
     if (el.dataset.rgenre === undefined && window.selectPlaylist) selectPlaylist(el.dataset.pl, el);
     if (el.dataset.rgenre !== undefined) fillRecDetail(el, autoplay);
     else fillUserDetail(el);
+  };
+  window.openSearchCategory = function (el) {
+    if (window.openDetailFrom) window.openDetailFrom(el);
   };
 
   function firstRecRow() { return document.querySelector('#dt-songs .trk-rec'); }
@@ -927,10 +1131,6 @@
         htmx.ajax("GET", upUrl(mid, pn), { target: "#up-body", swap: "beforeend" });
       });
     }
-    document.addEventListener("keydown", function (e) {
-      if (e.key !== "Escape") return;
-      if (!p.classList.contains("hidden")) window.__hidePanel(p);
-    });
     // Hero 操作行：播放热门 / 分享主页 / 随机播放
     var playBtn = $("up-play");
     if (playBtn) playBtn.addEventListener("click", function () {
@@ -1158,33 +1358,19 @@
     // 免得它孤零零钉在页面上、跟输入框脱节。
     var wantOpen = false;
 
-    // #39b：结果面板恒定夹在「播放条」与「搜索胶囊」中间——把播放条顶到面板上方。
-    // 面板高度是动态的（结果条数、键盘避让都会变），所以用实测的 rect 反推播放条该抬多高：
-    // 播放条底距 = 视口底到面板顶的距离 + 10px 间隙。
+    // 手机端：点底部展开的搜索条 → 从底栏 FLIP 飞升到顶部并同步唤起输入法与面板（State 1 → State 2）
     function liftPlayerBar() {
       var pb = $("player-bar");
-      if (!pb) return;
-      var mobile = document.documentElement.clientWidth <= 900;
-      if (!mobile || drop.hidden || !document.body.classList.contains("msearching")) {
-        pb.style.bottom = "";
-        return;
-      }
-      var r = drop.getBoundingClientRect();
-      if (!r.height || r.top <= 0) { pb.style.bottom = ""; return; }
-      // 矮屏 + 键盘同时出现时面板只剩几十像素，这时硬顶会把播放条推到状态栏上，宁可不动
-      if (r.height < 180) { pb.style.bottom = ""; return; }
-      pb.style.bottom = Math.round(window.innerHeight - r.top + 10) + "px";
+      if (pb) pb.style.bottom = "";
     }
     window.__liftPlayerBar = liftPlayerBar;
-    if (window.ResizeObserver) new ResizeObserver(function () { liftPlayerBar(); }).observe(drop);
 
     function place() {
       if (!wantOpen) return;
       if (document.documentElement.clientWidth <= 900) {
-        // 手机端是底部胶囊，沿用 CSS 的 bottom 定位
+        // 手机端搜索条在顶部，面板紧贴顶部搜索条下方，定位交由 CSS
         drop.style.top = ""; drop.style.left = ""; drop.style.width = ""; drop.style.maxHeight = "";
         drop.hidden = false;
-        liftPlayerBar();
         return;
       }
       var bar = $("tbSearch") || input;
@@ -1209,16 +1395,166 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", placeSoon);
 
     function open() { wantOpen = true; place(); }
-    function close() {
+    function setMobileSearchTab(tab) {
+      var t = tab === "lib" ? "lib" : "web";
+      drop.dataset.sdActive = t;
+      drop.querySelectorAll(".sd-tab").forEach(function (btn) {
+        var on = btn.dataset.sdTab === t;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    }
+    function syncQuickRow(q) {
+      var quick = $("sd-quick"), txt = $("sd-quick-txt");
+      var show = !!q && !LINK.test(q);
+      if (quick) quick.hidden = !show;
+      if (txt) txt.textContent = q || "";
+    }
+    function enterMobileInput() {
+      var tb = $("topbar"), tbSearch = $("tbSearch"), orb = $("m-orb"), bd = $("m-search-backdrop");
+      if (!tb || !tbSearch) return;
+      var q = input.value.trim();
+      if (document.body.classList.contains("msearch-input")) {
+        try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+        if (q) {
+          document.body.classList.add("msearch-has-q");
+          syncQuickRow(q);
+          open();
+        }
+        return;
+      }
+      var alreadyAtTop = tb.classList.contains("searching") && document.body.classList.contains("msearch-results");
+      var fromRect = (!alreadyAtTop && orb) ? orb.getBoundingClientRect() : null;
+      document.body.classList.add("msearch-input");
+      if (window.__searchBarPortal) window.__searchBarPortal(true);
+      tb.classList.add("searching");
+      if (bd) bd.hidden = false;
+      syncMobileSearchPill(q);
+      // 同步 focus：保留点击手势上下文，移动端才稳定唤起系统输入法
+      try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+      if (q) {
+        try { var len = input.value.length; input.setSelectionRange(len, len); } catch (err) {}
+        document.body.classList.add("msearch-has-q");
+        drop.classList.toggle("link-mode", LINK.test(q));
+        syncQuickRow(q);
+        open();
+        if (q !== lastQ) scheduleSearch();
+      } else {
+        // 没输入关键词时不显示下拉面板，仅停留顶部搜索栏与输入法
+        lastQ = null;
+        wantOpen = false;
+        drop.hidden = true;
+        drop.classList.remove("link-mode");
+        document.body.classList.remove("msearch-has-q");
+        syncQuickRow("");
+        lib.innerHTML = "";
+        web.innerHTML = "";
+      }
+      if (fromRect && fromRect.width && !reduceMotion()) {
+        var toRect = tbSearch.getBoundingClientRect();
+        if (toRect.width) {
+          var dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
+          var dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
+          var sx = Math.max(0.5, Math.min(1.5, fromRect.width / toRect.width));
+          var sy = Math.max(0.5, Math.min(1.5, fromRect.height / toRect.height));
+          tbSearch.style.transition = "none";
+          tbSearch.style.transformOrigin = "center center";
+          tbSearch.style.transform = "translate3d(" + dx + "px," + dy + "px,0) scale(" + sx + "," + sy + ")";
+          void tbSearch.offsetWidth;
+          tbSearch.style.transition = "transform .36s cubic-bezier(.22,1,.36,1)";
+          tbSearch.style.transform = "";
+          var cleanIn = function () {
+            tbSearch.style.transition = "";
+            tbSearch.style.transformOrigin = "";
+            tbSearch.style.transform = "";
+          };
+          tbSearch.addEventListener("transitionend", cleanIn, { once: true });
+          setTimeout(cleanIn, 420);
+        }
+      }
+    }
+    function exitMobileInput(opts) {
+      var tb = $("topbar"), tbSearch = $("tbSearch"), orb = $("m-orb"), bd = $("m-search-backdrop");
+      var wasOpen = document.body.classList.contains("msearch-input") || (tb && tb.classList.contains("searching"));
       wantOpen = false;
       drop.hidden = true;
-      var tb = $("topbar"); // 手机端：搜索胶囊随关闭一并收起
+      drop.style.bottom = "";
+      drop.classList.remove("link-mode");
+      document.body.classList.remove("msearch-has-q");
+      if (bd) bd.hidden = true;
+      if (!wasOpen) {
+        if (window.__searchBarPortal) window.__searchBarPortal(false);
+        return;
+      }
+      input.blur();
+      // 若底层已是搜索结果页（State 3），退出键盘输入时保持顶部单条搜索胶囊不变
+      if (document.body.classList.contains("msearch-results")) {
+        document.body.classList.remove("msearch-input", "msearching");
+        syncMobileSearchPill(input.value.trim());
+        return;
+      }
+      var fromRect = (tb && tb.classList.contains("searching") && tbSearch) ? tbSearch.getBoundingClientRect() : null;
+      document.body.classList.remove("msearch-input", "msearching");
       if (tb) { tb.classList.remove("searching"); tb.style.bottom = ""; }
-      document.body.classList.remove("msearching");
-      var d = $("search-drop"); if (d) d.style.bottom = "";
-      var pb = $("player-bar"); if (pb) pb.style.bottom = ""; // 播放条落回原位（#39b）
-      if (window.__searchBarPortal) window.__searchBarPortal(false); // 胶囊放回 .main
+      if (window.__searchBarPortal) window.__searchBarPortal(false);
+      syncMobileSearchPill(input.value.trim());
+      if (!(opts && opts.skipFlip) && fromRect && fromRect.width && orb && document.body.classList.contains("msearch-browse") && !reduceMotion()) {
+        var toRect = orb.getBoundingClientRect();
+        if (toRect.width) {
+          var dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
+          var dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
+          var sx = Math.max(0.5, Math.min(1.5, fromRect.width / toRect.width));
+          var sy = Math.max(0.5, Math.min(1.5, fromRect.height / toRect.height));
+          orb.style.transition = "none";
+          orb.style.transformOrigin = "center center";
+          orb.style.transform = "translate3d(" + dx + "px," + dy + "px,0) scale(" + sx + "," + sy + ")";
+          void orb.offsetWidth;
+          orb.style.transition = "transform .34s cubic-bezier(.22,1,.36,1)";
+          orb.style.transform = "";
+          var cleanOut = function () {
+            orb.style.transition = "";
+            orb.style.transformOrigin = "";
+            orb.style.transform = "";
+          };
+          orb.addEventListener("transitionend", cleanOut, { once: true });
+          setTimeout(cleanOut, 400);
+        }
+      }
     }
+    window.__enterMobileSearchInput = enterMobileInput;
+    window.__exitMobileSearchInput = exitMobileInput;
+    window.__resetMobileSearchDrop = function () { wantOpen = false; lastQ = null; clearTimeout(timer); };
+
+    function close() {
+      if (document.documentElement.clientWidth <= 900) {
+        exitMobileInput();
+        return;
+      }
+      wantOpen = false;
+      drop.hidden = true;
+      var tb = $("topbar");
+      if (tb) { tb.classList.remove("searching"); tb.style.bottom = ""; }
+      document.body.classList.remove("msearching", "msearch-input");
+      var bd = $("m-search-backdrop"); if (bd) bd.hidden = true;
+      var d = $("search-drop"); if (d) d.style.bottom = "";
+      var pb = $("player-bar"); if (pb) pb.style.bottom = "";
+      if (window.__searchBarPortal) window.__searchBarPortal(false);
+    }
+    window.__closeSearchDrop = close;
+    window.__isSearchDropOpen = function () {
+      return !drop.hidden || document.body.classList.contains("msearch-input");
+    };
+    window.editSearchQuery = function (q) {
+      if (typeof q === "string") input.value = q;
+      lastQ = null;
+      syncMobileSearchPill(input.value.trim());
+      if (document.documentElement.clientWidth <= 900) {
+        enterMobileInput();
+      } else {
+        input.focus();
+      }
+      if (input.value.trim()) scheduleSearch();
+    };
 
     function esc(s) {
       return String(s || "").replace(/[&<>"']/g, function (c) {
@@ -1227,8 +1563,10 @@
     }
 
     function renderLib(songs) {
+      var libTab = drop.querySelector('.sd-tab[data-sd-tab="lib"]');
+      if (libTab) libTab.textContent = songs.length ? "我的资料库 (" + songs.length + ")" : "我的资料库";
       if (!songs.length) {
-        lib.innerHTML = '<div class="sd-sec">曲库</div><div class="sd-empty">曲库没有匹配 · 去 B 站找找 ↓</div>';
+        lib.innerHTML = '<div class="sd-sec">曲库</div><div class="sd-empty">资料库中没有匹配歌曲</div>';
         return;
       }
       lib.innerHTML = '<div class="sd-sec">曲库 · 点击播放</div>' + songs.map(function (s) {
@@ -1283,13 +1621,18 @@
     function run(q) {
       if (q === lastQ) return;
       lastQ = q;
+      var libTab = drop.querySelector('.sd-tab[data-sd-tab="lib"]');
       if (LINK.test(q)) { // 粘贴链接 / BV 号：仅显示收藏卡
+        drop.classList.add("link-mode");
+        if (libTab) libTab.textContent = "我的资料库";
         renderLinkCard(q);
         web.innerHTML = "";
         return;
       }
+      drop.classList.remove("link-mode");
+      if (!web.children.length) web.innerHTML = '<div class="sd-empty">搜索中…</div>';
       if (window.BiliPlayer && BiliPlayer.songs) {
-        BiliPlayer.songs(q).then(function (songs) { renderLib((songs || []).slice(0, 5)); })
+        BiliPlayer.songs(q).then(function (songs) { renderLib((songs || []).slice(0, 8)); })
           .catch(function () { renderLib([]); });
       }
       if (window.htmx) {
@@ -1297,25 +1640,65 @@
       }
     }
 
-    var closeBtn = $("search-close");
-    var syncClose = function () { // 桌面端：有输入才显示 ✕（点击清空）；手机端搜索态由 CSS 接管
+    var closeBtn = $("search-close"), backBtn = $("search-back"), backdrop = $("m-search-backdrop"),
+        sdTabs = $("sd-tabs"), sdQuick = $("sd-quick");
+    var suppressFocusUntil = 0;
+    var syncClose = function () { // 桌面端：有输入才显示 ✕（点击清空）；手机端搜索态由 .tb-search.has-q 接管
       if (closeBtn) closeBtn.style.display = (input.value.trim() && !drop.hidden) ? "grid" : "";
     };
+    function submitSearchDetail(q) {
+      if (!q) return;
+      clearTimeout(timer);
+      suppressFocusUntil = Date.now() + 300;
+      if (document.documentElement.clientWidth <= 900) {
+        var tb = $("topbar"), bd = $("m-search-backdrop");
+        wantOpen = false;
+        drop.hidden = true;
+        drop.style.bottom = "";
+        drop.classList.remove("link-mode");
+        if (bd) bd.hidden = true;
+        input.blur();
+        input.value = q;
+        document.body.classList.remove("msearch-input", "msearch-has-q", "msearch-browse", "msearching");
+        document.body.classList.add("msearch-results");
+        document.body.dataset.mtab = "search";
+        if (window.__searchBarPortal) window.__searchBarPortal(true);
+        if (tb) tb.classList.add("searching");
+        syncMobileSearchPill(q);
+      } else {
+        close();
+        input.blur();
+      }
+      var app = $("app");
+      if (!app || !window.htmx) return;
+      app.dataset.view = "search";
+      if (window.switchView) switchView("search");
+      document.body.classList.remove("in-detail");
+      var body = $("sr-body");
+      if (body) body.innerHTML = '<div class="empty">搜索中…</div>';
+      if (mainEl) mainEl.scrollTop = 0;
+      htmx.ajax("GET", "/partials/search-detail?q=" + encodeURIComponent(q), { target: "#sr-body", swap: "innerHTML" });
+    }
     // #27 关键：中文输入法组合期间**绝不重渲染下拉**。
-    // 旧代码每次 input 都排一个 350ms 的 AJAX；拼音打字间隙一超过 350ms 就会在组合中途
-    // 换掉 #sd-lib/#sd-web 的内容，输入法候选随之被打断。改为：组合中只清定时器，组合结束再搜。
     function scheduleSearch() {
       clearTimeout(timer);
       var q = input.value.trim();
+      syncMobileSearchPill(q);
+      syncQuickRow(q);
       if (!q) {
-        // #38：删到空不再关掉搜索态（原来 close() 会把手机端胶囊整个收掉，
-        // 用户得重新点底部圆钮）。手机端只清结果、保留面板与焦点；桌面端输入框常驻，仍收起面板。
         lastQ = null;
-        lib.innerHTML = '<div class="sd-empty">输入关键词，搜曲库和 B 站</div>';
+        lib.innerHTML = "";
         web.innerHTML = "";
-        if (document.documentElement.clientWidth <= 900) { open(); drop.hidden = false; }
-        else { close(); }
+        drop.classList.remove("link-mode");
+        document.body.classList.remove("msearch-has-q");
+        wantOpen = false;
+        drop.hidden = true;
+        var libTab = drop.querySelector('.sd-tab[data-sd-tab="lib"]');
+        if (libTab) libTab.textContent = "我的资料库";
+        if (document.documentElement.clientWidth > 900) close();
       } else {
+        document.body.classList.add("msearch-has-q");
+        drop.classList.toggle("link-mode", LINK.test(q));
         open();
         timer = setTimeout(function () { run(q); }, 350);
       }
@@ -1329,30 +1712,80 @@
     // 回车 → 搜索详情页（上排 UP 主圆形卡、下方歌曲方形网格）
     input.addEventListener("keydown", function (e) {
       if (e.key !== "Enter") return;
-      var q = input.value.trim();
-      if (!q) return;
-      close();
-      input.blur();
-      var app = $("app");
-      if (!app || !window.htmx) return;
-      app.dataset.view = "search";
-      if (window.switchView) switchView("search");
-      document.body.classList.remove("in-detail");
-      var body = $("sr-body");
-      if (body) body.innerHTML = '<div class="empty">搜索中…</div>';
-      if (mainEl) mainEl.scrollTop = 0;
-      htmx.ajax("GET", "/partials/search-detail?q=" + encodeURIComponent(q), { target: "#sr-body", swap: "innerHTML" });
+      e.preventDefault();
+      submitSearchDetail(input.value.trim());
     });
     input.addEventListener("focus", function () {
+      if (Date.now() < suppressFocusUntil) { input.blur(); return; }
+      if (document.documentElement.clientWidth <= 900) {
+        if (document.body.classList.contains("msearch-results") && !document.body.classList.contains("msearch-input")) {
+          enterMobileInput();
+        }
+        return;
+      }
       if (input.value.trim()) open();
     });
     if (closeBtn) closeBtn.addEventListener("click", function () {
+      if (document.documentElement.clientWidth <= 900 &&
+          (document.body.classList.contains("msearch-input") || document.body.classList.contains("msearch-results"))) {
+        var wasResultsOnly = document.body.classList.contains("msearch-results") && !document.body.classList.contains("msearch-input");
+        input.value = "";
+        lastQ = null;
+        clearTimeout(timer);
+        syncMobileSearchPill("");
+        syncQuickRow("");
+        drop.classList.remove("link-mode");
+        document.body.classList.remove("msearch-has-q", "msearch-results");
+        document.body.classList.add("msearch-browse", "msearch-input");
+        wantOpen = false;
+        drop.hidden = true;
+        lib.innerHTML = "";
+        web.innerHTML = "";
+        var libTab = drop.querySelector('.sd-tab[data-sd-tab="lib"]');
+        if (libTab) libTab.textContent = "我的资料库";
+        if (wasResultsOnly) {
+          var bdEl = $("m-search-backdrop");
+          if (bdEl) bdEl.hidden = false;
+          var srEl = $("sr-body");
+          if (srEl) srEl.innerHTML = "";
+          var appEl = $("app");
+          if (appEl) {
+            appEl.dataset.view = "search-browse";
+            document.body.classList.remove("in-detail");
+            if (window.switchView) switchView("search-browse");
+            document.body.dataset.mtab = "search";
+          }
+        }
+        try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+        return;
+      }
       input.value = "";
       close();
       input.blur();
       syncClose();
       // 搜索详情页点 ✕：清空并返回主页
       if ($("app").dataset.view === "search" && window.goHome) goHome();
+    });
+    if (backBtn) backBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (document.body.classList.contains("msearch-input")) {
+        exitMobileInput();
+      } else if (document.body.classList.contains("msearch-results") && window.__exitMobileSearchResults) {
+        window.__exitMobileSearchResults();
+      }
+    });
+    if (backdrop) backdrop.addEventListener("click", function () {
+      exitMobileInput();
+    });
+    if (sdTabs) {
+      sdTabs.addEventListener("mousedown", function (e) { e.preventDefault(); }); // 点分栏保持输入法焦点不闪
+      sdTabs.addEventListener("click", function (e) {
+        var btn = e.target.closest(".sd-tab");
+        if (btn && btn.dataset.sdTab) setMobileSearchTab(btn.dataset.sdTab);
+      });
+    }
+    if (sdQuick) sdQuick.addEventListener("click", function () {
+      submitSearchDetail(input.value.trim());
     });
     lib.addEventListener("click", function (e) {
       var row = e.target.closest("[data-song]");
@@ -1372,10 +1805,9 @@
       close();
     });
     document.addEventListener("click", function (e) {
-      if (!e.target.closest("#search-drop") && !e.target.closest("#tbSearch")) close();
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") close();
+      if (e.target.closest("#m-orb, #m-nav-exit, #search-back, #m-search-backdrop")) return;
+      if (document.body.classList.contains("msearch-results") && !document.body.classList.contains("msearch-input")) return;
+      if (!e.target.closest("#search-drop") && !e.target.closest("#tbSearch") && !e.target.closest(".sr-query-pill")) close();
     });
   })();
 
@@ -1724,22 +2156,146 @@
     });
   })();
 
-  // ---------- Esc 关闭浮层 ----------
+  // ---------- 统一 Esc 分发器：每次按 Esc 只关闭最顶层 1 个浮层/视图 ----------
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
-    var lp = $("lyrics-panel"), qp = $("queue-panel");
+    var mm = $("mini-modal");
+    if (mm && !mm.classList.contains("hidden")) {
+      e.preventDefault();
+      var mc = $("mm-cancel");
+      if (mc) mc.click();
+      return;
+    }
+    var lm = $("login-modal");
+    if (lm && !lm.classList.contains("hidden")) {
+      e.preventDefault();
+      if (window.closeLogin) window.closeLogin();
+      return;
+    }
+    var em = $("export-modal");
+    if (em && !em.classList.contains("hidden")) {
+      e.preventDefault();
+      var ec = $("btn-export-close");
+      if (ec) ec.click();
+      return;
+    }
+    var pm = $("pl-menu");
+    if (pm && !pm.hidden) {
+      e.preventDefault();
+      if (window.__hidePlMenu) window.__hidePlMenu();
+      else pm.hidden = true;
+      return;
+    }
+    var sm = $("song-menu");
+    if (sm && !sm.hidden) {
+      e.preventDefault();
+      sm.hidden = true;
+      return;
+    }
+    if (window.__isQueueMenuOpen && window.__isQueueMenuOpen()) {
+      e.preventDefault();
+      if (window.__closeQueueMenu) window.__closeQueueMenu();
+      return;
+    }
+    var upPop = document.querySelector(".side-user.pop-open");
+    if (upPop) {
+      e.preventDefault();
+      if (window.__closeUserPop) window.__closeUserPop();
+      return;
+    }
+    if (window.__isDevPickOpen && window.__isDevPickOpen()) {
+      e.preventDefault();
+      if (window.__closeDevPick) window.__closeDevPick();
+      return;
+    }
+    if (window.__isSearchDropOpen && window.__isSearchDropOpen()) {
+      e.preventDefault();
+      if (window.__closeSearchDrop) window.__closeSearchDrop();
+      return;
+    }
+    if (document.body.classList.contains("qside-open")) {
+      e.preventDefault();
+      if (window.__toggleQueueDrawer) window.__toggleQueueDrawer(false);
+      return;
+    }
+    var up = $("up-panel");
+    if (up && !up.classList.contains("hidden")) {
+      e.preventDefault();
+      window.__hidePanel(up);
+      return;
+    }
+    var lp = $("lyrics-panel");
     if (lp && !lp.classList.contains("hidden")) {
+      e.preventDefault();
+      var qv = $("queue-view");
+      if (qv && !qv.hidden && window.__setQueueView) {
+        window.__setQueueView(false);
+        return;
+      }
       var bc = $("btn-lyrics-close");
       if (bc) bc.click();
       return;
     }
-    if (qp && !qp.classList.contains("hidden")) {
-      var bq = $("btn-queue");
-      if (bq) bq.click();
+    var curView = $("app") ? $("app").dataset.view : "home";
+    if (curView === "detail" || curView === "search" || curView === "search-browse" || curView === "lib-playlists" || curView === "lib-albums") {
+      e.preventDefault();
+      if (window.closeDetailTo) window.closeDetailTo();
+      else if (window.goHome) window.goHome();
+    }
+  });
+
+  // ---------- 手机端曲目行删除防误触二次确认（桌面保持即时操作） ----------
+  document.addEventListener("click", function (e) {
+    if (document.documentElement.clientWidth > 900) return;
+    var btn = e.target.closest("[data-del]");
+    if (!btn) return;
+    if (btn.dataset.confirmed === "1") {
+      delete btn.dataset.confirmed;
       return;
     }
-    if ($("app").dataset.view === "detail") goHome();
-  });
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    if (!window.__confirmModal) return;
+    window.__confirmModal("删除歌曲？", "将从曲库移除并取消 B 站收藏。", { okText: "删除" })
+      .then(function (ok) {
+        if (!ok) return;
+        btn.dataset.confirmed = "1";
+        btn.click();
+      });
+  }, true);
+
+  // ---------- 全局 HTMX 网络/服务端错误兜底与重试 ----------
+  function renderHtmxError(detail) {
+    var target = detail && detail.target;
+    if (!target || target.id === "task-list") return;
+    var xhr = detail.xhr;
+    if (xhr && xhr.status === 401) return; // 401 由全局登录拦截器弹扫码窗
+    var cfg = detail.requestConfig || {};
+    var verb = (cfg.verb || "GET").toUpperCase();
+    var path = cfg.path || "";
+    var wrap = document.createElement("div");
+    wrap.className = "htmx-err";
+    wrap.setAttribute("role", "alert");
+    var msg = document.createElement("span");
+    msg.textContent = "内容加载失败，请稍后重试";
+    wrap.appendChild(msg);
+    if (path && window.htmx) {
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn-share";
+      retry.textContent = "重试";
+      retry.addEventListener("click", function () {
+        wrap.innerHTML = '<div class="empty">正在重试…</div>';
+        htmx.ajax(verb, path, { target: target, swap: "innerHTML" });
+      });
+      wrap.appendChild(retry);
+    }
+    target.replaceChildren(wrap);
+  }
+  document.body.addEventListener("htmx:responseError", function (e) { renderHtmxError(e.detail); });
+  document.body.addEventListener("htmx:sendError", function (e) { renderHtmxError(e.detail); });
+  document.body.addEventListener("htmx:timeout", function (e) { renderHtmxError(e.detail); });
 
   // ---------- 空格 = 全局播放/暂停（#8；#27 修 IME 劫持） ----------
   // 输入场景（输入框/可编辑区）与弹窗打开时不接管；capture + preventDefault：
@@ -1771,12 +2327,21 @@
     BiliPlayer.toggle();
   }, true);
 
-  // ---------- 任务轮询：仅前台每 2s 拉一次（后台/锁屏零请求，#5） ----------
-  // base.html 只保留 load 首拉；后续轮询在这里按可见性驱动
+  // ---------- 任务轮询：按需启动，空闲零请求 ----------
   (function () {
     var box = $("task-list");
     if (!box || !box.hasAttribute("hx-get")) return; // 未登录：任务区不轮询
-    var busy = false;
+    var busy = false, timer = 0;
+    function hasActiveTasks() {
+      var marker = box.querySelector("[data-active-tasks]");
+      if (marker) return Number(marker.dataset.activeTasks || 0) > 0;
+      return !!box.querySelector(".task:not(.st-ready):not(.st-failed):not(.summary)");
+    }
+    function stopPoll() {
+      if (!timer) return;
+      clearInterval(timer);
+      timer = 0;
+    }
     function poll() {
       if (document.hidden || busy || !window.htmx) return;
       var r = htmx.ajax("GET", "/partials/tasks", { target: "#task-list", swap: "innerHTML" });
@@ -1785,23 +2350,42 @@
         r.then(function () { busy = false; }, function () { busy = false; });
       }
     }
-    setInterval(poll, 2000);
+    function startPoll() {
+      if (timer) return;
+      timer = setInterval(function () {
+        if (!hasActiveTasks()) { stopPoll(); return; }
+        poll();
+      }, 2000);
+    }
+    window.__startTaskPoll = function () { startPoll(); };
+    document.body.addEventListener("htmx:afterSwap", function (e) {
+      if (!e.target || e.target.id !== "task-list") return;
+      if (hasActiveTasks()) startPoll();
+      else stopPoll();
+    });
+    document.body.addEventListener("htmx:afterRequest", function (e) {
+      var path = e.detail && e.detail.pathInfo && e.detail.pathInfo.requestPath || "";
+      if (path.indexOf("/web/sync") === 0 || path.indexOf("/web/import") === 0) {
+        startPoll();
+      }
+    });
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) poll(); // 回前台立即补一次
+      if (!document.hidden && timer) poll();
     });
   })();
 
   // ---------- 轻量弹窗（in-app 浏览器常拦截 prompt/confirm，改用页面内弹窗） ----------
   window.__promptModal = function (title, opts) {
     opts = opts || {};
+    if (window.__closeUserPop) window.__closeUserPop();
     return new Promise(function (resolve) {
       var box = $("mini-modal-box"), wrap = $("mini-modal");
       box.innerHTML =
-        '<h3 style="margin-bottom:12px">' + title + "</h3>" +
+        '<h3 style="margin-bottom:12px">' + escapeHtml(title) + "</h3>" +
         '<input id="mm-input" type="text" style="width:100%;height:42px;border-radius:12px;background:var(--card);' +
-        'border:1px solid var(--stroke);padding:0 14px;font-size:14px" placeholder="' + (opts.placeholder || "") + '" ' +
-        'value="' + (opts.value || "") + '">' +
-        '<div class="modal-actions"><button id="mm-cancel">取消</button><button id="mm-ok">确定</button></div>';
+        'border:1px solid var(--stroke);padding:0 14px;font-size:14px" placeholder="' + escapeHtml(opts.placeholder || "") + '" ' +
+        'value="' + escapeHtml(opts.value || "") + '">' +
+        '<div class="modal-actions"><button id="mm-cancel" type="button">取消</button><button id="mm-ok" type="button">确定</button></div>';
       wrap.classList.remove("hidden");
       var input = $("mm-input");
       input.focus();
@@ -1813,21 +2397,24 @@
       };
       var onKey = function (ev) {
         if (ev.key === "Enter") { ev.preventDefault(); done(input.value.trim() || null); }
-        if (ev.key === "Escape") { ev.preventDefault(); done(null); }
       };
       document.addEventListener("keydown", onKey, true);
       $("mm-ok").addEventListener("click", function () { done(input.value.trim() || null); });
       $("mm-cancel").addEventListener("click", function () { done(null); });
     });
   };
-  window.__confirmModal = function (title, text) {
+  window.__confirmModal = function (title, text, opts) {
+    opts = opts || {};
+    if (window.__closeUserPop) window.__closeUserPop();
+    var okText = opts.okText || "确定";
+    var okStyle = opts.danger === false ? "" : ' style="background:#e05252;color:#fff"';
     return new Promise(function (resolve) {
       var box = $("mini-modal-box"), wrap = $("mini-modal");
       box.innerHTML =
-        '<h3 style="margin-bottom:10px">' + title + "</h3>" +
-        '<p style="font-size:12.5px;color:var(--txt2);line-height:1.8">' + text + "</p>" +
-        '<div class="modal-actions"><button id="mm-cancel">取消</button>' +
-        '<button id="mm-ok" style="background:#e05252">删除</button></div>';
+        '<h3 style="margin-bottom:10px">' + escapeHtml(title) + "</h3>" +
+        '<p style="font-size:12.5px;color:var(--txt2);line-height:1.8">' + escapeHtml(text) + "</p>" +
+        '<div class="modal-actions"><button id="mm-cancel" type="button">取消</button>' +
+        '<button id="mm-ok" type="button"' + okStyle + ">" + escapeHtml(okText) + "</button></div>";
       wrap.classList.remove("hidden");
       var done = function (val) { wrap.classList.add("hidden"); resolve(val); };
       $("mm-ok").addEventListener("click", function () { done(true); });
@@ -1840,21 +2427,33 @@
     var menu = $("pl-menu");
     if (!menu) return;
     function hide() { menu.hidden = true; }
+    window.__hidePlMenu = hide;
+    function collectPlaylists() {
+      var nodes = document.querySelectorAll("#playlists-bar .side-pl");
+      if (!nodes.length) nodes = document.querySelectorAll("#mlib-pls .side-pl");
+      var items = [], seen = {};
+      nodes.forEach(function (el) {
+        var pid = el.dataset.pl;
+        if (!pid || pid === "0" || seen[pid]) return;
+        seen[pid] = 1;
+        items.push({ id: pid, name: el.dataset.name || "" });
+      });
+      return items;
+    }
+    function renderPlMenu(mode) {
+      var items = collectPlaylists();
+      return '<div class="pm-title">' + (mode === "url" ? "加入歌单（收藏入库）" : "加入歌单") + "</div>" +
+        items.map(function (p) {
+          var safeId = escapeHtml(p.id), safeName = escapeHtml(p.name);
+          return '<button type="button" class="pm-item" data-pm="' + safeId + '" data-name="' + safeName + '">' +
+            '<span class="nm">' + safeName + "</span></button>";
+        }).join("") +
+        '<button type="button" class="pm-item pm-new" data-new="1">＋ 新建歌单</button>';
+    }
 
     // 供歌词页 ＋/··· 等处编程调用：rect=锚点，mode="song"(data.song)|"url"(data.bvid/url)
     window.__openPlMenu = function (rect, mode, data) {
-      var items = [];
-      document.querySelectorAll(".side-pl").forEach(function (el) {
-        if (el.dataset.pl !== "0") {
-          items.push({ id: el.dataset.pl, name: el.dataset.name });
-        }
-      });
-      menu.innerHTML = '<div class="pm-title">' + (mode === "url" ? "加入歌单（收藏入库）" : "加入歌单") + "</div>" +
-        items.map(function (p) {
-          return '<button type="button" class="pm-item" data-pm="' + p.id + '" data-name="' + p.name + '">' +
-            '<span class="nm">' + p.name + "</span></button>";
-        }).join("") +
-        '<button type="button" class="pm-item pm-new" data-new="1">＋ 新建歌单</button>';
+      menu.innerHTML = renderPlMenu(mode);
       menu.hidden = false;
       var mw = menu.offsetWidth, mh = menu.offsetHeight;
       var left = Math.max(8, Math.min(window.innerWidth - mw - 8, rect.right - mw));
@@ -1872,21 +2471,11 @@
       var recBtn = e.target.closest(".addto[data-rec]");
       if (songBtn || recBtn) {
         e.stopPropagation();
-        menu.dataset.mode = recBtn ? "url" : "song";
+        var mode = recBtn ? "url" : "song";
+        menu.dataset.mode = mode;
         if (recBtn) { menu.dataset.bvid = recBtn.dataset.rec; menu.dataset.url = recBtn.dataset.url; }
         else { menu.dataset.song = songBtn.dataset.add; }
-        var items = [];
-        document.querySelectorAll(".side-pl").forEach(function (el) {
-          if (el.dataset.pl !== "0") {
-            items.push({ id: el.dataset.pl, name: el.dataset.name });
-          }
-        });
-        menu.innerHTML = '<div class="pm-title">' + (recBtn ? "加入歌单（收藏入库）" : "加入歌单") + "</div>" +
-          items.map(function (p) {
-            return '<button type="button" class="pm-item" data-pm="' + p.id + '" data-name="' + p.name + '">' +
-              '<span class="nm">' + p.name + "</span></button>";
-          }).join("") +
-          '<button type="button" class="pm-item pm-new" data-new="1">＋ 新建歌单</button>';
+        menu.innerHTML = renderPlMenu(mode);
         var anchor = recBtn || songBtn;
         var r = anchor.getBoundingClientRect();
         menu.hidden = false;
@@ -1951,27 +2540,112 @@
       }
       if (!e.target.closest("#pl-menu")) hide();
     });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide(); });
   })();
   // ---------- 移动端 Tab / 搜索圆钮 ----------
-  window.mTab = function (name, btn) {
-    document.body.dataset.mtab = name;
-    document.querySelectorAll(".m-tab").forEach(function (b) {
-      b.classList.toggle("on", b === btn);
-    });
-    // Tab 切换不压栈且清空已压栈（#1）；任何 Tab 都先退出详情态（#17：原来到不了曲库的根因）
-    if (name === "library") { window.openLibraryTab(); return; } // #34：资料库有自己的视图
-    if (name === "history") {
-      // v2.3 最近播放：与桌面侧栏「播放历史」同一视图（#view-stats），进页即拉最新流水
-      collapseOverlays();
+  function captureTopSearchRect() {
+    if (document.documentElement.clientWidth > 900 || !document.body.classList.contains("msearch-results")) return null;
+    var tb = $("topbar"), tbSearch = $("tbSearch");
+    if (!tb || !tb.classList.contains("searching") || !tbSearch) return null;
+    var r = tbSearch.getBoundingClientRect();
+    return r && r.width ? r : null;
+  }
+  function flyTopBarToOrb(fromRect) {
+    if (!fromRect || !fromRect.width || reduceMotion()) return;
+    var dock = $("m-dock"), orb = $("m-orb");
+    if (!dock || !orb) return;
+    var dockRect = dock.getBoundingClientRect();
+    if (!dockRect || !dockRect.width) return;
+    var orbSize = parseFloat(getComputedStyle(document.body).getPropertyValue("--nav-orb")) || 64;
+    var toRect = {
+      left: dockRect.right - orbSize,
+      top: dockRect.top + (dockRect.height - orbSize) / 2,
+      width: orbSize,
+      height: orbSize,
+    };
+    orb.style.visibility = "hidden";
+    var fly = document.createElement("div");
+    fly.className = "m-search-fly";
+    fly.innerHTML = '<svg aria-hidden="true"><use href="#i-search"/></svg>';
+    fly.style.left = fromRect.left + "px";
+    fly.style.top = fromRect.top + "px";
+    fly.style.width = fromRect.width + "px";
+    fly.style.height = fromRect.height + "px";
+    document.body.appendChild(fly);
+    void fly.offsetWidth;
+    fly.style.left = toRect.left + "px";
+    fly.style.top = toRect.top + "px";
+    fly.style.width = toRect.width + "px";
+    fly.style.height = toRect.height + "px";
+    fly.classList.add("to-orb");
+    var done = false;
+    var cleanup = function () {
+      if (done) return;
+      done = true;
+      orb.style.visibility = "";
+      if (fly.parentNode) fly.remove();
+    };
+    fly.addEventListener("transitionend", cleanup, { once: true });
+    setTimeout(cleanup, 430);
+  }
+  function restoreFromSearchOrigin() {
+    var backTab = searchReturnTab || "home";
+    var backView = searchReturnView || "home";
+    collapseOverlays();
+    if (backTab === "library") {
+      if (backView === "lib-playlists" || backView === "lib-albums") {
+        window.openLibSection(backView.slice(4));
+      } else {
+        window.openLibraryTab();
+      }
+      return;
+    }
+    if (backTab === "history") {
+      detailOrigin = "home";
       $("app").dataset.view = "stats";
       document.body.classList.remove("in-detail");
+      syncMobileTabs("history");
       if (window.htmx) htmx.trigger(document.body, "bm-stats");
       if (mainEl) mainEl.scrollTop = 0;
       return;
     }
+    if (backTab === "account") {
+      detailOrigin = "home";
+      $("app").dataset.view = "home";
+      document.body.classList.remove("in-detail");
+      syncMobileTabs("account");
+      if (mainEl) mainEl.scrollTop = 0;
+      return;
+    }
     goHome();
-    if (mainEl) mainEl.scrollTop = 0;
+  }
+  window.mTab = function (name, btn) {
+    var flyFrom = captureTopSearchRect();
+    // Tab 切换不压栈且清空已压栈（#1）；任何 Tab 都先退出详情态与手机搜索态
+    if (name === "library") {
+      window.openLibraryTab();
+    } else if (name === "history") {
+      clearMobileSearchState();
+      // v2.3 最近播放：与桌面侧栏「播放历史」同一视图（#view-stats），进页即拉最新流水
+      collapseOverlays();
+      detailOrigin = "home";
+      $("app").dataset.view = "stats";
+      document.body.classList.remove("in-detail");
+      syncMobileTabs("history");
+      if (window.htmx) htmx.trigger(document.body, "bm-stats");
+      if (mainEl) mainEl.scrollTop = 0;
+    } else if (name === "account") {
+      clearMobileSearchState();
+      collapseOverlays();
+      detailOrigin = "home";
+      $("app").dataset.view = "home";
+      document.body.classList.remove("in-detail");
+      syncMobileTabs("account");
+      if (mainEl) mainEl.scrollTop = 0;
+    } else {
+      goHome();
+      if (mainEl) mainEl.scrollTop = 0;
+    }
+    if (flyFrom) flyTopBarToOrb(flyFrom);
   };
   // #38b：`.main` 带 position:absolute + z-index:0，**自成层叠上下文**，所以搜索胶囊待在
   // .main 里时无论 z-index 写多高，都压不过 .main(0) 之上的 #up-panel(90)——UP 作品页里
@@ -1986,29 +2660,96 @@
       main.insertBefore(tb, main.firstChild);
     }
   };
-  window.orbSearch = function (e) {
-    if (e) e.stopPropagation(); // 防止开启搜索的这次点击冒泡到 document 触发"点击外部关闭"
-    var tb = $("topbar");
-    if (!tb) return;
-    if (getComputedStyle(tb).display === "none") {
-      // 手机端：搜索胶囊从底部圆钮位置向左展开
-      window.__searchBarPortal(true);
-      tb.classList.add("searching");
-      document.body.classList.add("msearching");
-      var t = document.querySelector('.m-tab[data-mtab="home"]');
-      document.querySelectorAll(".m-tab").forEach(function (b) {
-        b.classList.toggle("on", b === t);
-      });
-      document.body.dataset.mtab = "home";
-      setTimeout(function () {
-        var s = $("search");
-        if (s) { s.focus(); if (s.value.trim()) openMobileDrop(); }
-      }, 80);
+  function enterMobileSearchBrowse() {
+    var app = $("app");
+    if (!app) return;
+    if (document.body.classList.contains("msearch-browse")) {
+      if (app.dataset.view !== "search-browse") {
+        app.dataset.view = "search-browse";
+        document.body.classList.remove("in-detail");
+        if (window.switchView) switchView("search-browse");
+      }
+      document.body.dataset.mtab = "search";
+      var catsOpen = $("msb-cats");
+      if (catsOpen && !catsOpen.children.length && window.htmx) {
+        htmx.ajax("GET", "/partials/search-categories", { target: "#msb-cats", swap: "innerHTML" });
+      }
+      if (mainEl) mainEl.scrollTop = 0;
       return;
     }
-    focusSearchBar();
+    var curTab = document.body.dataset.mtab || "home";
+    if (!SEARCH_TAB_ICONS[curTab]) curTab = "home";
+    searchReturnTab = curTab;
+    searchReturnView = app.dataset.view || "home";
+    var ico = $("m-nav-orb-ico");
+    if (ico) ico.setAttribute("href", SEARCH_TAB_ICONS[searchReturnTab] || "#i-home");
+    collapseOverlays();
+    document.body.classList.add("msearch-browse");
+    document.body.dataset.mtab = "search";
+    app.dataset.view = "search-browse";
+    document.body.classList.remove("in-detail");
+    if (window.switchView) switchView("search-browse");
+    var cats = $("msb-cats");
+    if (cats && !cats.children.length && window.htmx) {
+      htmx.ajax("GET", "/partials/search-categories", { target: "#msb-cats", swap: "innerHTML" });
+    }
+    if (mainEl) mainEl.scrollTop = 0;
+  }
+  window.exitMobileSearch = function (e) {
+    if (e) e.stopPropagation();
+    if (document.body.classList.contains("msearch-input") && window.__exitMobileSearchInput) {
+      window.__exitMobileSearchInput({ skipFlip: true });
+    }
+    clearMobileSearchState();
+    restoreFromSearchOrigin();
   };
-  function openMobileDrop() { var d = $("search-drop"); if (d) d.hidden = false; }
+  window.__exitMobileSearchResults = function (opts) {
+    var fromRect = (opts && opts.skipFly) ? null : captureTopSearchRect();
+    clearMobileSearchState();
+    if (!(opts && opts.skipRestore)) restoreFromSearchOrigin();
+    if (fromRect) flyTopBarToOrb(fromRect);
+  };
+  window.clearMobileSearchQuery = function (e) {
+    if (e) e.stopPropagation();
+    var input = $("search");
+    if (input) input.value = "";
+    if (window.__resetMobileSearchDrop) window.__resetMobileSearchDrop();
+    syncMobileSearchPill("");
+    var app = $("app");
+    if (app && app.dataset.view === "search") {
+      var sr = $("sr-body");
+      if (sr) sr.innerHTML = "";
+      app.dataset.view = "search-browse";
+      document.body.classList.remove("in-detail");
+      if (window.switchView) switchView("search-browse");
+      document.body.dataset.mtab = "search";
+      if (mainEl) mainEl.scrollTop = 0;
+    }
+  };
+  window.orbSearch = function (e) {
+    if (e) e.stopPropagation(); // 防止点击冒泡触发外层关闭
+    if (document.documentElement.clientWidth > 900) {
+      focusSearchBar();
+      return;
+    }
+    // State 0 → State 1：单击搜索球 → 导航栏挤成左侧圆球，搜索球展开，展示分类浏览（不弹输入法）
+    if (!document.body.classList.contains("msearch-browse")) {
+      enterMobileSearchBrowse();
+      return;
+    }
+    // State 1 → State 2：再次点击下方展开的搜索条 → 飞升到顶部并唤出输入法
+    if (!document.body.classList.contains("msearch-input") && window.__enterMobileSearchInput) {
+      window.__enterMobileSearchInput();
+    }
+  };
+  window.addEventListener("resize", function () {
+    if (document.documentElement.clientWidth > 900 &&
+        (document.body.classList.contains("msearch-browse") || document.body.classList.contains("msearch-results"))) {
+      var wasBrowse = $("app") && $("app").dataset.view === "search-browse";
+      clearMobileSearchState();
+      if (wasBrowse) goHome();
+    }
+  });
 
   // #38 键盘弹起：把输入法占位高度写成 --kb，CSS 里的搜索胶囊/结果面板据此整体上移。
   // 原来只在已进入搜索态时改行内 bottom——结果面板往往是「后出现」的（要等接口返回），
@@ -2029,17 +2770,6 @@
     vv.addEventListener("resize", syncKeyboard);
     vv.addEventListener("scroll", syncKeyboard);
     window.addEventListener("orientationchange", function () { setTimeout(syncKeyboard, 120); });
-  })();
-
-  // ---------- 队列 / 歌词 按钮视觉态 ----------
-  (function () {
-    var bq = $("btn-queue");
-    if (bq) {
-      bq.addEventListener("click", function () {
-        var qp = $("queue-panel");
-        bq.classList.toggle("on", qp && !qp.classList.contains("hidden"));
-      });
-    }
   })();
 
   // ---------- 收藏任务浮片：完成态（已收藏/失败）只短暂提示，不常驻 ----------

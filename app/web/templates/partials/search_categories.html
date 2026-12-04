@@ -1,0 +1,10 @@
+{% for c in categories %}
+<button type="button" class="msb-cat" style="--cat-bg:{{ c.bg }}"
+        data-rgenre="{{ c.key }}" data-name="{{ c.name }}"
+        data-hue="{{ c.hue }}" data-count="{{ c.count }}"
+        data-covers="{{ c.covers }}" onclick="openSearchCategory(this)">
+  {% if c.cover %}<img class="msb-cat-art" src="{{ c.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+  <span class="msb-cat-scrim" aria-hidden="true"></span>
+  <span class="msb-cat-lbl">{{ c.name }}</span>
+</button>
+{% endfor %}

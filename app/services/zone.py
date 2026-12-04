@@ -65,6 +65,11 @@ def _cached(key: str) -> list[dict] | None:
     return None
 
 
+def peek_cached(key: str) -> list[dict]:
+    """Read warm cache entries without triggering a Bilibili network request."""
+    return _cached(key) or []
+
+
 def _store(key: str, items: list[dict], ttl: float) -> list[dict]:
     _cache[key] = (time.time() + ttl, items)
     return items

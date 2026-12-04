@@ -16,11 +16,11 @@
     return null;
   }
 
-  function reg(id, el, isOpen, close) {
+  function reg(id, el, isOpen, close, attrFilter) {
     layers.push({ id: id, isOpen: isOpen, close: close });
     if (el) {
       new MutationObserver(sync).observe(el, {
-        attributes: true, attributeFilter: ["class", "hidden"],
+        attributes: true, attributeFilter: attrFilter || ["class", "hidden"],
       });
     }
   }
@@ -90,20 +90,31 @@
       function () { return !$("mini-modal").classList.contains("hidden"); },
       function () { var c = $("mm-cancel"); if (c) c.click(); }); // 返回 = 取消弹窗
     reg("search", $("search-drop"),
-      function () { return !$("search-drop").hidden; },
-      function () { var c = $("search-close"); if (c) c.click(); });
+      function () {
+        return !$("search-drop").hidden || !!(document.body && document.body.classList && document.body.classList.contains("msearch-input"));
+      },
+      function () {
+        if (window.__closeSearchDrop) window.__closeSearchDrop();
+        else { var c = $("search-close"); if (c) c.click(); }
+      });
+    reg("devpick", $("dev-pick"),
+      function () { var dp = $("dev-pick"); return !!dp && !dp.hidden; },
+      function () { if (window.__closeDevPick) window.__closeDevPick(); },
+      ["hidden"]);
     reg("lyrics", $("lyrics-panel"),
       function () { return !$("lyrics-panel").classList.contains("hidden"); },
       function () { var c = $("btn-lyrics-close"); if (c) c.click(); });
-    reg("queue", $("lyrics-panel"),
+    reg("queue", $("queue-view"),
       function () {
-        var qv = $("queue-view");
-        return !$("lyrics-panel").classList.contains("hidden") && !!qv && !qv.hidden;
+        var lp = $("lyrics-panel"), qv = $("queue-view");
+        return !!lp && !lp.classList.contains("hidden") && !!qv && !qv.hidden;
       },
-      function () { window.__setQueueView(false); }); // 队列视图的返回 = 退回歌词视图
-    reg("qdrawer", $("q-drawer"), // v2.1 桌面右侧栏抽屉：返回键/Esc 语义与 UI 关闭一致
-      function () { return document.body.classList.contains("qside-open"); },
-      function () { if (window.__toggleQueueDrawer) window.__toggleQueueDrawer(false); });
+      function () { if (window.__setQueueView) window.__setQueueView(false); },
+      ["hidden"]); // 队列视图的返回 = 退回歌词视图
+    reg("qdrawer", (typeof document !== "undefined" && document.body) || $("q-drawer"), // v2.1 桌面右侧栏抽屉：返回键/Esc 语义与 UI 关闭一致
+      function () { return !!(document.body && document.body.classList && document.body.classList.contains("qside-open")); },
+      function () { if (window.__toggleQueueDrawer) window.__toggleQueueDrawer(false); },
+      ["class"]);
     reg("up", $("up-panel"),
       function () { return !$("up-panel").classList.contains("hidden"); },
       function () { var c = $("up-close"); if (c) c.click(); });
@@ -118,10 +129,8 @@
         function () {
           if (window.closeDetailTo) closeDetailTo();
           else if (window.goHome) goHome();
-        });
-      new MutationObserver(sync).observe(app, {
-        attributes: true, attributeFilter: ["data-view"],
-      });
+        },
+        ["data-view"]);
     }
   }
 

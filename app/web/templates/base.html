@@ -12,17 +12,16 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=285">
+  <link rel="stylesheet" href="/static/style.css?v=295">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=3" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=122" defer></script>
+  <script src="/static/app.js?v=123" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=122" defer></script>
-  <script src="/static/nav-liquid.js?v=13" defer></script>
-  <script src="/static/session-sync.js?v=22" defer></script>
-  <script src="/static/back-stack.js?v=7" defer></script>
+  <script src="/static/v3.js?v=129" defer></script>
+  <script src="/static/session-sync.js?v=23" defer></script>
+  <script src="/static/back-stack.js?v=10" defer></script>
 </head>
 <body {% block bodyclass %}{% endblock %} data-auth="{{ '1' if logged_in else '0' }}" data-mid="{{ mid or '' }}">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -51,11 +50,14 @@
     <symbol id="i-queue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M4 12h10M4 18h7"/></g><path fill="currentColor" d="M17 11.5l5 3.2c.6.4.6 1.4 0 1.8l-5 3.2c-.7.4-1.5-.1-1.5-.9v-6.4c0-.8.8-1.3 1.5-.9z"/></symbol>
     <symbol id="i-rep" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 12V9.5A3.5 3.5 0 016.5 6H21"/><path d="M7 22l-4-4 4-4"/><path d="M21 12v2.5a3.5 3.5 0 01-3.5 3.5H3"/></g></symbol>
     <symbol id="i-shuf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></g></symbol>
-    <symbol id="a-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6.5 4h3.6c.6 0 1 .4 1 1v14c0 .6-.4 1-1 1H6.5c-.6 0-1-.4-1-1V5c0-.6.4-1 1-1zm7.4 0h3.6c.6 0 1 .4 1 1v14c0 .6-.4 1-1 1h-3.6c-.6 0-1-.4-1-1V5c0-.6.4-1 1-1z"/></symbol>
-    <symbol id="i-queue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M4 12h10M4 18h7"/></g><path fill="currentColor" d="M17 11.5l5 3.2c.6.4.6 1.4 0 1.8l-5 3.2c-.7.4-1.5-.1-1.5-.9v-6.4c0-.8.8-1.3 1.5-.9z"/></symbol>
-    <symbol id="i-rep" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 12V9.5A3.5 3.5 0 016.5 6H21"/><path d="M7 22l-4-4 4-4"/><path d="M21 12v2.5a3.5 3.5 0 01-3.5 3.5H3"/></g></symbol>
-    <symbol id="i-shuf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></g></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45L2.6 9.45l6.5-.95z"/></symbol>
+    <symbol id="i-lib-pl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6.5h11M4 11.5h7M4 16.5h6M16.5 16.5V7l4-1"/></g><circle cx="14.5" cy="17.2" r="2.2" fill="currentColor"/></symbol>
+    <symbol id="i-lib-album" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.5 3.5h9M5.5 6.5h13"/><rect x="4" y="9.5" width="16" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="i-lib-song" viewBox="0 0 24 24"><path fill="currentColor" d="M13 4v10.2A3.3 3.3 0 1 0 15 17V8.2l5-1.2V4z"/></symbol>
+    <symbol id="i-lib-addpl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h10M4 12h7M4 17h9M17.5 9v6M14.5 12h6"/></g></symbol>
+    <symbol id="i-lib-sync" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.6M4 4v3.5h3.5"/><path d="M4 13a8 8 0 0 0 14.5 4.6M20 20v-3.5h-3.5"/></g></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m6-6-6 6 6 6"/></symbol>
+    <symbol id="i-lib-sort" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M7 12h10M10 17h4"/></symbol>
   </defs>
 </svg>
 
@@ -66,7 +68,8 @@
     <!-- #24：Tauri 桌面端拖动由 data-tauri-drag-region 处理（drag.js 会跳过 input/button/a） -->
     <div class="topbar" id="topbar" data-tauri-drag-region="deep">
       <div class="tb-search" id="tbSearch">
-        <svg><use href="#i-search"/></svg>
+        <button id="search-back" type="button" class="m-search-back" title="返回" aria-label="退出搜索输入"><svg aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+        <svg class="tb-search-ico"><use href="#i-search"/></svg>
         <input id="search" type="text" name="q" placeholder="搜索曲库 / B 站" autocomplete="off" inputmode="search" enterkeyhint="search">
         <button id="search-close" type="button" class="tb-cir" title="关闭搜索">✕</button>
       </div>
@@ -129,7 +132,6 @@
   </aside>
 
   <footer id="player-bar" class="hidden">
-    <span class="p-time" id="t-cur">0:00</span>
     <div class="p-ctl">
       <button id="btn-prev" type="button" title="上一首" aria-label="上一首"><svg aria-hidden="true"><use href="#a-prev"/></svg></button>
       <button id="btn-toggle" type="button" class="big" title="播放" aria-label="播放"><svg aria-hidden="true"><use href="#a-play"/></svg></button>
@@ -143,7 +145,11 @@
           <div id="player-title">—</div>
         </div>
         <div id="player-artist"></div>
-        <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="进度">
+        <div class="p-prog">
+          <span class="p-time" id="t-cur">0:00</span>
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="进度">
+          <span class="p-time" id="t-dur">0:00</span>
+        </div>
       </div>
     </div>
     <div class="p-acts">
@@ -156,10 +162,18 @@
       </span>
     </div>
     <em id="puck-title"></em><!-- #29：上滑串流时条子缩成球，歌名跟在小球下方 -->
-    <span class="p-time" id="t-dur">0:00</span>
   </footer>
 
-  <div class="search-drop" id="search-drop" hidden>
+  <div id="m-search-backdrop" hidden></div>
+  <div class="search-drop" id="search-drop" hidden data-sd-active="web">
+    <div class="sd-tabs" id="sd-tabs" role="tablist">
+      <button type="button" class="sd-tab on" data-sd-tab="web" role="tab" aria-selected="true">B 站曲库</button>
+      <button type="button" class="sd-tab" data-sd-tab="lib" role="tab" aria-selected="false">我的资料库</button>
+    </div>
+    <button type="button" class="sd-quick" id="sd-quick" hidden>
+      <svg aria-hidden="true"><use href="#i-search"/></svg>
+      <span id="sd-quick-txt"></span>
+    </button>
     <div id="sd-lib"></div>
     <div id="sd-web"></div>
   </div>
@@ -303,13 +317,22 @@
   </div>
 
   <div id="m-dock">
-    <div class="m-tabs">
-      <button type="button" class="m-tab on" data-mtab="home" onclick="mTab('home',this)"><svg><use href="#i-home"/></svg>主页</button>
-      <button type="button" class="m-tab" data-mtab="library" onclick="mTab('library',this)"><svg><use href="#i-note"/></svg>资料库</button>
-      <button type="button" class="m-tab" data-mtab="history" onclick="mTab('history',this)"><svg><use href="#i-history"/></svg>最近播放</button>
-      <button type="button" class="m-tab" data-mtab="account" onclick="mTab('account',this)"><svg><use href="#i-user"/></svg>账号</button>
+    <div class="m-tabs" id="m-tabs">
+      <div class="m-tabs-track">
+        <button type="button" class="m-tab on" data-mtab="home" onclick="mTab('home',this)"><svg><use href="#i-home"/></svg>主页</button>
+        <button type="button" class="m-tab" data-mtab="library" onclick="mTab('library',this)"><svg><use href="#i-note"/></svg>资料库</button>
+        <button type="button" class="m-tab" data-mtab="history" onclick="mTab('history',this)"><svg><use href="#i-history"/></svg>最近播放</button>
+        <button type="button" class="m-tab" data-mtab="account" onclick="mTab('account',this)"><svg><use href="#i-user"/></svg>账号</button>
+      </div>
+      <button type="button" class="m-nav-orb-hit" id="m-nav-exit" onclick="exitMobileSearch(event)" title="退出搜索" aria-label="退出搜索">
+        <svg aria-hidden="true"><use id="m-nav-orb-ico" href="#i-home"/></svg>
+      </button>
     </div>
-    <button type="button" class="m-orb" onclick="orbSearch(event)" title="搜索"><svg><use href="#i-search"/></svg></button>
+    <div class="m-orb" id="m-orb" role="button" tabindex="0" onclick="orbSearch(event)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();orbSearch(event)}" title="搜索" aria-label="搜索">
+      <svg class="m-orb-ico" aria-hidden="true"><use href="#i-search"/></svg>
+      <span class="m-orb-ph" id="m-orb-ph">搜索曲库 / B 站</span>
+      <button type="button" class="m-orb-clr" id="m-orb-clr" hidden onclick="clearMobileSearchQuery(event)" aria-label="清空搜索">✕</button>
+    </div>
   </div>
 
   <audio id="audio" preload="auto"></audio><!-- #45：尽早开始缓冲当前曲目，减少首帧与抖动等待 -->
@@ -339,6 +362,8 @@
             <a href="https://www.bilibili.com/blackboard/privacy-pc.html" target="_blank" rel="noopener">隐私政策</a>
           </p>
         </div>
+      </div>
+    </div>
   </div>
 </div>
 </body>

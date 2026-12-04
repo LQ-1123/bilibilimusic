@@ -6,6 +6,7 @@
 
 import asyncio
 import base64
+import html
 import io
 import re
 import time
@@ -128,8 +129,8 @@ _EM_RE = re.compile(r"</?em[^>]*>")
 
 
 def strip_highlight(title: str) -> str:
-    """去掉搜索结果标题里的 <em class="keyword"> 高亮标签。"""
-    return _EM_RE.sub("", title)
+    """去掉搜索结果标题里的 <em class="keyword"> 高亮标签并反转义 HTML 实体。"""
+    return html.unescape(_EM_RE.sub("", title or ""))
 
 
 def parse_duration_text(text) -> int:

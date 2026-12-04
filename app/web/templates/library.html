@@ -12,6 +12,11 @@
          hx-get="/partials/rec-playlists" hx-trigger="load, refreshSongs from:body" hx-swap="innerHTML"></div>
   </div>
 
+  <div class="sec sec-daily">
+    <div class="sec-head"><h2>每日精选</h2><span class="hint">每日轮换 · 实时流试听</span></div>
+    <div id="home-daily" hx-get="/partials/rec-genre-tracks?genre=daily&layout=dcols" hx-trigger="load, recsChanged from:body" hx-swap="innerHTML"></div>
+  </div>
+
   <div class="sec sec-albums">
     <div class="sec-head"><h2>专辑</h2><span class="hint">按分 P 顺序播放</span></div>
     <div class="rack" id="albums-rack" hx-get="/partials/albums" hx-trigger="load, refreshSongs from:body" hx-swap="innerHTML"></div>
@@ -24,6 +29,9 @@
   </div>
 
   <!-- 最近播放：前端暂砍（等重新设计），本机也不再写播放记录 -->
+
+  <!-- 音乐区推荐货架：B站音乐区电台 -->
+  <div id="zone-shelves" hx-get="/partials/recommend-shelves?only=zone" hx-trigger="load, recsChanged from:body" hx-swap="innerHTML"></div>
 
   <!-- 流派货架：每个风格一栏，池子优先+搜索补位到 15 首；采集/收藏后 recsChanged 刷新 -->
   <div id="genre-shelves" hx-get="/partials/genre-shelves" hx-trigger="load, recsChanged from:body" hx-swap="innerHTML"></div>
@@ -48,20 +56,84 @@
   <div style="height:26px"></div>
 </section>
 
-<!-- 资料库（手机端「资料库」Tab，#34）：列出所有歌单（含「全部歌曲」），点击进入歌单曲目（复用 #view-detail） -->
+<!-- 资料库（手机端「资料库」Tab，Apple Music 风格：大标题 + 分类列表 + 最近添加双列网格） -->
 <section class="view" id="view-library">
-  <div class="dt-top">
-    <div style="font-size:13px;color:var(--txt2);font-weight:600">资料库</div>
-    <!-- 手机端侧栏不可见（.sidebar 在 ≤900px 隐藏），新建歌单入口放这里 -->
-    <button class="btn-newpl" type="button" onclick="createPlaylist()" title="新建歌单">＋ 新建歌单</button>
+  <header class="mlib-head">
+    <h1>资料库</h1>
+    <div class="mlib-head-acts">
+      <button class="mlib-cir" type="button" onclick="createPlaylist()" title="新建歌单" aria-label="新建歌单">
+        <svg aria-hidden="true"><use href="#i-lib-addpl"/></svg>
+      </button>
+      <button class="mlib-cir" type="button" onclick="syncNow()" title="同步 B 站收藏夹" aria-label="同步 B 站收藏夹">
+        <svg aria-hidden="true"><use href="#i-lib-sync"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="mlib-nav" aria-label="资料库分类">
+    <button class="mlib-row" type="button" onclick="openLibSection('playlists')">
+      <span class="mlib-ico"><svg aria-hidden="true"><use href="#i-lib-pl"/></svg></span>
+      <span class="mlib-lbl">播放列表</span>
+      <svg class="mlib-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+    </button>
+    <button class="mlib-row" type="button" onclick="openLibSection('albums')">
+      <span class="mlib-ico"><svg aria-hidden="true"><use href="#i-lib-album"/></svg></span>
+      <span class="mlib-lbl">专辑</span>
+      <svg class="mlib-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+    </button>
+    <button class="mlib-row" type="button" onclick="openAllSongsFromLibrary()">
+      <span class="mlib-ico"><svg aria-hidden="true"><use href="#i-lib-song"/></svg></span>
+      <span class="mlib-lbl">歌曲</span>
+      <svg class="mlib-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+    </button>
+  </nav>
+
+  <section class="mlib-recent-sec">
+    <h2 class="mlib-sec-title">最近添加</h2>
+    <div id="mlib-recent"
+         hx-get="/partials/library-recent"
+         hx-trigger="load, refreshSongs from:body, playlistsChanged from:body"
+         hx-swap="innerHTML"></div>
+  </section>
+  <div style="height:26px"></div>
+</section>
+
+<section class="view" id="view-lib-playlists">
+  <header class="mlib-sub-bar">
+    <button class="mlib-cir" type="button" onclick="closeDetailTo()" title="返回资料库" aria-label="返回资料库">
+      <svg aria-hidden="true"><use href="#i-arrow-left"/></svg>
+    </button>
+    <div class="mlib-head-acts">
+      <button class="mlib-cir" type="button" onclick="createPlaylist()" title="新建歌单" aria-label="新建歌单">
+        <svg aria-hidden="true"><use href="#i-lib-addpl"/></svg>
+      </button>
+      <button class="mlib-cir" type="button" id="mlib-pl-sort" onclick="cycleLibPlaylistSort()" title="排序方式：默认" aria-label="排序方式">
+        <svg aria-hidden="true"><use href="#i-lib-sort"/></svg>
+      </button>
+    </div>
+  </header>
+  <h1 class="mlib-sub-h1">播放列表</h1>
+  <div class="mlib-search">
+    <input id="mlib-pl-search" type="search" placeholder="在播放列表中搜索" autocomplete="off" oninput="filterLibPlaylists()">
+    <button id="mlib-pl-clear" type="button" hidden onclick="clearLibPlaylistSearch()" aria-label="清空搜索">✕</button>
   </div>
-  <div class="sec-head"><h2>合集</h2><span class="hint">多分 P 视频 · 点开逐个收藏</span></div>
-  <div class="rack" id="mlib-albums" hx-get="/partials/albums" hx-trigger="load, refreshSongs from:body" hx-swap="innerHTML"></div>
-  <div class="sec-head"><h2>歌单</h2><span class="hint">点击查看歌单里的全部歌曲</span></div>
   <nav class="side-pls mlib-pls" id="mlib-pls"
        hx-get="/partials/playlists"
        hx-trigger="load, playlistsChanged from:body, refreshSongs from:body"
        hx-swap="innerHTML"></nav>
+  <div id="mlib-pls-empty" class="empty" hidden>没有匹配的播放列表</div>
+  <div style="height:26px"></div>
+</section>
+
+<section class="view" id="view-lib-albums">
+  <div class="dt-top">
+    <button class="tb-cir" type="button" onclick="closeDetailTo()" title="返回资料库" aria-label="返回资料库">‹</button>
+    <div style="font-size:15px;color:var(--txt);font-weight:700">专辑</div>
+  </div>
+  <div class="mlib-albums-grid" id="mlib-albums"
+       hx-get="/partials/albums"
+       hx-trigger="load, refreshSongs from:body"
+       hx-swap="innerHTML"></div>
   <div style="height:26px"></div>
 </section>
 
@@ -107,6 +179,18 @@
       <div class="empty" style="padding-top:90px">在左侧选择一位 UP 主，查看收藏的歌曲</div>
     </div>
   </div>
+  <div style="height:26px"></div>
+</section>
+
+<section class="view" id="view-search-browse">
+  <header class="msb-head">
+    <h1>搜索</h1>
+  </header>
+  <h2 class="msb-sec-title">浏览分类</h2>
+  <div class="msb-grid" id="msb-cats"
+       hx-get="/partials/search-categories"
+       hx-trigger="load, recsChanged from:body"
+       hx-swap="innerHTML"></div>
   <div style="height:26px"></div>
 </section>
 

@@ -5,7 +5,7 @@ from app.config import settings
 from app.db import session as dbs
 from app.db.models import RecPool, Song
 from app.services import radio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def _pool(bvid, title, genre="", duration=200):
     with dbs.new_session() as session:
         session.add(RecPool(bvid=bvid, title=title, artist="UP", duration=duration,
                             cover_url="", seed_bvid="BVseed", genre=genre,
-                            expires_at=datetime.utcnow() + timedelta(days=1)))
+                            expires_at=datetime.now(timezone.utc) + timedelta(days=1)))
         session.commit()
 
 

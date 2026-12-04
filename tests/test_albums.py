@@ -144,3 +144,56 @@ def test_album_songs_payload_respects_materialized_pages(db_env):
     assert len(payload["songs"]) == 2          # 只返回已物化的前两首
     assert payload["hasMore"] is True          # 提示前端继续 materialize
     assert payload["materializedPages"] == 2
+
+
+def test_album_tracks_partial_shows_load_more_when_unmaterialized(db_env):
+    from starlette.requests import Request
+    from app.db.models import Album
+    from app.web.routes import album_tracks_partial
+
+    with Session(dbs._get_engine(None)) as session:
+        album = Album(kind="paged", source_bvid="BV1unmat0001", title="未加载专辑",
+                      artist="UP", cover_url="", total_pages=10, materialized_pages=0)
+        session.add(album)
+        session.commit()
+        album_id = album.id
+
+    class _Cookies:
+        logged_in = True
+
+    req = Request({"type": "http", "headers": [], "query_string": b"", "path": "/partials/album-tracks"})
+    req.state.cookies = _Cookies()
+    resp = album_tracks_partial(req, album_id)
+    body = resp.body.decode("utf-8")
+    assert resp.status_code == 200
+    assert "加载更多曲目" in body
+    assert "合集曲目尚未加载" in body
+
+
+def test_library_recent_partial_mixes_songs_and_albums(db_env):
+    from datetime import datetime, timedelta, timezone
+    from starlette.requests import Request
+    from app.db.models import Album
+    from app.web.routes import library_recent_partial
+
+    now = datetime.now(timezone.utc)
+    with Session(dbs._get_engine(None)) as session:
+        session.add(Song(bvid="BVrecentSong1", cid=11, title="最近单曲", artist="歌手A",
+                         audio_path="", cover_path="https://i0.hdslb.com/a.jpg",
+                         collected=True, created_at=now - timedelta(minutes=5)))
+        session.add(Album(kind="paged", source_bvid="BVrecentAlb1", title="最近专辑", artist="UP主B",
+                          cover_url="https://i0.hdslb.com/b.jpg", total_pages=5, materialized_pages=5,
+                          created_at=now))
+        session.commit()
+
+    class _Cookies:
+        logged_in = True
+
+    req = Request({"type": "http", "headers": [], "query_string": b"", "path": "/partials/library-recent"})
+    req.state.cookies = _Cookies()
+    resp = library_recent_partial(req)
+    body = resp.body.decode("utf-8")
+    assert resp.status_code == 200
+    assert "最近专辑" in body
+    assert "最近单曲" in body
+    assert body.index("最近专辑") < body.index("最近单曲")

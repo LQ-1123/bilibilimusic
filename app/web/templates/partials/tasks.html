@@ -1,3 +1,4 @@
+<div hidden data-active-tasks="{{ active_total or 0 }}"></div>
 {% if form_error %}
 <div class="task st-failed">
   <span class="t-icon err">✕</span><span class="t-text">{{ form_error }}</span>

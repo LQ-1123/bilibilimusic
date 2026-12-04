@@ -25,7 +25,7 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="empty">专辑暂无可播放曲目。隐藏的曲目不会重新加入播放队列。</div>
+<div class="empty">{% if has_more %}合集曲目尚未加载，点击下方按钮按分 P 顺序加载。{% else %}专辑暂无可播放曲目。隐藏的曲目不会重新加入播放队列。{% endif %}</div>
 {% endif %}
 
 {% if has_more %}<div class="album-more"><button class="btn-share" type="button" onclick="loadMoreAlbum(this)">加载更多曲目</button><span class="hint">按分 P 顺序继续加载</span></div>{% endif %}

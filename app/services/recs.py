@@ -13,7 +13,7 @@
 import hashlib
 import random
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlmodel import select
 
@@ -82,7 +82,7 @@ def is_song_like(duration: int) -> bool:
 
 def daily_pick(items: list, n: int = 12, day: str | None = None) -> list:
     """今日推荐：同一天确定性一致（sha256(日期:bvid) 排序），隔天自动轮换。"""
-    day = day or datetime.utcnow().strftime("%Y%m%d")
+    day = day or datetime.now(timezone.utc).strftime("%Y%m%d")
     return sorted(items, key=lambda i: hashlib.sha256(f"{day}:{i.bvid}".encode()).hexdigest())[:n]
 
 
@@ -101,7 +101,7 @@ def purge_expired() -> int:
     """懒清理：删除过期推荐，返回删除行数。读取路径上顺手调用。"""
     with new_session() as session:
         rows = session.exec(
-            select(RecPool).where(RecPool.expires_at < datetime.utcnow())  # type: ignore[attr-defined]
+            select(RecPool).where(RecPool.expires_at < datetime.now(timezone.utc))  # type: ignore[attr-defined]
         ).all()
         for row in rows:
             session.delete(row)
@@ -179,7 +179,7 @@ async def collect_for_song(bili: BiliClient, song: Song) -> dict:
         known = {s.bvid for s in session.exec(select(Song)).all()}
         in_pool = {r.bvid for r in session.exec(select(RecPool)).all()}
 
-    expires = datetime.utcnow() + timedelta(days=RECORD_TTL_DAYS)
+    expires = datetime.now(timezone.utc) + timedelta(days=RECORD_TTL_DAYS)
     rows: list[RecPool] = []
     for v in related:
         bvid = str(v.get("bvid") or "")

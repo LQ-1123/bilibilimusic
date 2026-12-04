@@ -56,3 +56,32 @@ def test_daily_pick_deterministic_per_day():
     assert len(today) == 12
     tomorrow = daily_pick(items, n=12, day="20260905")
     assert [i.bvid for i in today] != [i.bvid for i in tomorrow]
+
+
+def test_purge_expired_and_daily_items_with_tz_aware_datetimes(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.config import settings
+    from app.db import session as dbs
+    from app.db.models import RecPool
+    from app.services import recs
+
+    for name, value in {
+        "data_dir": tmp_path, "db_path": tmp_path / "bilibili_music.db",
+        "cookie_path": tmp_path / "cookies.json", "music_dir": tmp_path / "music",
+        "cover_dir": tmp_path / "covers",
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(dbs, "_engines", {})
+    monkeypatch.setattr(dbs, "_current_mid", None)
+    dbs.init_db()
+
+    now = datetime.now(timezone.utc)
+    with dbs.new_session() as session:
+        session.add(RecPool(bvid="BVexpired0001", title="过期曲目", expires_at=now - timedelta(hours=1)))
+        session.add(RecPool(bvid="BVfresh000002", title="有效曲目", expires_at=now + timedelta(days=3)))
+        session.commit()
+
+    purged = recs.purge_expired()
+    assert purged == 1
+    items = recs.daily_items()
+    assert [i.bvid for i in items] == ["BVfresh000002"]
