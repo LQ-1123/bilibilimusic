@@ -20,11 +20,12 @@ function harness(pages) {
     playSong(song) {context.current = context.playlist.findIndex(item => item.id === song.id); played.push(song.id); context.planChain();},
     stopTrial() {}, smartEnabled: () => false,
     mirror: null,   // app.js 的镜像态开关（#29）；skip() 切片执行时需要这个初始值
-    radioOn: () => false, radioDismiss: () => {}, radioContinue: () => {}, // v2.1 A5 电台 stub（切片里 skip 会引用）
+    radioOn: () => false, radioDismiss: () => {}, radioContinue: () => {}, radioRequest: 0,
   });
   vm.runInContext(source.slice(source.indexOf('  function orderedAlbumSongs('), source.indexOf('  function playSong(song)')), context);
   vm.runInContext(source.slice(source.indexOf('  // ---------- 播放三轴'), source.indexOf('  // ---------- 会话记忆')), context);
-  vm.runInContext(source.slice(source.indexOf('  function skip(delta)'), source.indexOf('  document.addEventListener("click"', source.indexOf('  function skip(delta)'))), context);
+  const skipStart = source.indexOf('  function skip(');
+  vm.runInContext(source.slice(skipStart, source.indexOf('  document.addEventListener("click"', skipStart)), context);
   return {context, calls, played, notices};
 }
 const song = n => ({id: n, trackNo: n});

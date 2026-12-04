@@ -962,14 +962,22 @@ def recs_dismiss(bvid: str) -> dict:
 
 class RadioBody(BaseModel):
     seedBvid: str
-    exclude: list[str] = []
+    exclude: list[str] = Field(default_factory=list)
+    seedTitle: str = ""
+    count: int = Field(default=3, ge=1, le=3)
+    seedOnly: bool = False
 
 
 @router.post("/radio/next")
-def radio_next(body: RadioBody) -> dict:
+async def radio_next(body: RadioBody, request: Request) -> dict:
     if not re.fullmatch(r"BV[0-9A-Za-z]{10}", body.seedBvid):
         raise HTTPException(status_code=400, detail="bvid 格式错误")
-    items = radio.next_batch(body.seedBvid, body.exclude)
+    items = radio.next_batch(body.seedBvid, body.exclude, body.count,
+                             title=body.seedTitle, strict=body.seedOnly)
+    if body.seedOnly and not items:
+        return {"songs": await radio.related_batch(
+            request.state.bili, body.seedBvid, body.exclude, body.count
+        )}
     return {"songs": [rec_out(i) for i in items]}
 
 
@@ -998,17 +1006,19 @@ async def stream_bvid(
     直链域名经 url_guard 白名单校验，仅放行 B 站 CDN。
     cid：可选分 P 指定（曲库多分 P 歌曲按导入时存的 Song.cid 路由，避免播成 P1）；
     必须属于该视频，否则 400 而不是静默播错。
-    tier：档位帽（best/192/132/64，v2.1 弱网降档与流量策略），非法值按 best。
+    tier：source 先解析当前账号可用的最高音轨，再使用该音轨专属的缓存。
+    旧客户端仍可传 best/192/132/64 档位帽，非法值按 best。
     v2.2 T1 轻缓存：播放穿写落盘（只缓存听过的），重听直接回本地；
     解析或取流全挂时，兜底回放缓存里听过的部分——「听歌不被打断」。
     """
     if not re.fullmatch(r"BV[0-9A-Za-z]{10}", bvid):
         raise HTTPException(status_code=400, detail="bvid 格式错误")
+    source = tier == "source"
     tier = tier if tier in TIER_ALLOWED else "best"
     bili: BiliClient = request.state.bili
 
     # 显式 cid（曲库歌）：先于任何网络请求查缓存——离线时这是唯一能出声的路径
-    direct_key = cache.cache_key(bvid, cid, tier) if cid else None
+    direct_key = cache.cache_key(bvid, cid, tier) if cid and not source else None
     if direct_key:
         cached = cache.get(direct_key)
         if cached:
@@ -1023,25 +1033,33 @@ async def stream_bvid(
                 return hit
         raise HTTPException(status_code=502, detail=exc.message)
     picked = _pick_stream_cid(cids, cid)
-    key = cache.cache_key(bvid, picked, tier)
-    if key != direct_key:
+    key = None if source else cache.cache_key(bvid, picked, tier)
+    if key and key != direct_key:
         cached = cache.get(key)
         if cached:
             return _file_response(cached, range_header)
     try:
         streams = await bili.get_audio_streams(bvid, picked)
     except BiliApiError as exc:
-        hit = _cache_fallback(key, range_header)
+        hit = _cache_fallback(key, range_header) if key else None
         if hit:
             return hit
         raise HTTPException(status_code=502, detail=exc.message)
     best = pick_best_audio(streams, tier)
     candidates = bili.candidate_urls(best)
+    if source:
+        # 直链签名会刷新，媒体路径和档位才是缓存身份。旧档位缓存不参与原音播放。
+        path = urllib.parse.urlsplit(best.base_url).path
+        media_id = hashlib.sha256(path.encode()).hexdigest()[:24]
+        key = cache.cache_key(bvid, picked, f"source_{best.quality_id}_{media_id}")
+    response_headers = {"cache-control": "no-store"} if source else {}
 
     # 完整缓存直出（探针之前：重放零 CDN 请求）
     cached = cache.get(key)
     if cached:
-        return _file_response(cached, range_header)
+        response = _file_response(cached, range_header)
+        response.headers.update(response_headers)
+        return response
 
     # ---------- v2.2 中继模式：起播即后台整曲预取，播放只吃本地磁盘 ----------
     # 对应成熟流媒体方案里的「提高水位预缓冲 / 本地磁盘级分片缓存」：锁屏、切应用、
@@ -1067,10 +1085,23 @@ async def stream_bvid(
                             if resp.status_code >= 400:
                                 raise httpx.HTTPStatusError(
                                     f"HTTP {resp.status_code}", request=resp.request, response=resp)
+                            if source:
+                                partial = resp.status_code == 206 and resp.headers.get(
+                                    "content-range", ""
+                                ).lower() == f"bytes {pos}-{total - 1}/{total}"
+                                full = pos == 0 and resp.status_code == 200 and (
+                                    resp.headers.get("content-length") == str(total)
+                                )
+                                if not (partial or full):
+                                    raise httpx.ReadError("CDN 返回的续传范围与音轨不一致")
                             async for chunk in resp.aiter_bytes(64 * 1024):
+                                if source and pos + len(chunk) > total:
+                                    raise httpx.ReadError("CDN 返回的音轨超出声明长度")
                                 if not await w.append(chunk):
                                     return  # 磁盘写失败：append 已标记失败，播放走兜底
                                 pos = w.pos
+                            if source and pos != total:
+                                raise httpx.ReadError("CDN 返回的音轨未传完")
                         await w.finish(ok=True)  # 整曲下载完成，落 meta（complete）
                         return
                     except (httpx.HTTPError, OSError) as exc:
@@ -1086,7 +1117,9 @@ async def stream_bvid(
         if writer is not None:
             start = _range_start(range_header, total)
             if start is not None:
-                return _relay_response(writer, start, total, range_header)
+                response = _relay_response(writer, start, total, range_header)
+                response.headers.update(response_headers)
+                return response
             # Range 头解析不了（异常客户端）：落回旧代理，不影响播放
 
     headers = {"Referer": BILIBILI_REFERER}
@@ -1121,12 +1154,12 @@ async def stream_bvid(
             await asyncio.sleep(0.3 * (idx + 1))
 
     if upstream is None:
-        hit = _cache_fallback(key, range_header)
+        hit = _cache_fallback(key, range_header) if not source else None
         if hit:
             return hit
         raise HTTPException(status_code=502, detail="B 站 CDN 拒绝了播放请求（已尝试全部镜像）")
 
-    out_headers = {}
+    out_headers = response_headers
     for h in ("content-length", "content-range", "accept-ranges"):
         if h in upstream.headers:
             out_headers[h] = upstream.headers[h]
@@ -1135,7 +1168,9 @@ async def stream_bvid(
     # 中途 seek 拿到的是残段，拼不回完整文件。Writer 惰性创建：响应体没被
     # 消费（测试/HEAD 类场景）就绝不碰磁盘。
     # 同 key 已有中继在写最终文件时不再穿写：旧 Writer 的 tmp+rename 会截断它。
-    can_cache = (not range_header or str(range_header).startswith("bytes=0")) and cache.relay_active(key) is None
+    can_cache = not source and (
+        not range_header or str(range_header).startswith("bytes=0")
+    ) and cache.relay_active(key) is None
     total = _upstream_total(upstream) if can_cache else None
     writer = None
 

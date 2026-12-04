@@ -55,3 +55,31 @@ def test_batch_skips_non_song_like(db_env):
 
 def test_batch_empty_pool_returns_empty(db_env):
     assert radio.next_batch("BVseed") == []
+
+
+def test_strict_batch_uses_search_title_and_excludes_other_genres(db_env):
+    _pool("BVrock", "摇滚一", genre="摇滚金属")
+    _pool("BVpop", "流行一", genre="华语流行")
+    items = radio.next_batch("BVseed", n=3, title="摇滚精选", strict=True)
+    assert [item.bvid for item in items] == ["BVrock"]
+    assert radio.next_batch("BVseed", ["BVrock"], title="摇滚精选", strict=True) == []
+
+
+async def test_related_batch_works_without_a_pool_and_filters_duplicates(db_env):
+    class Bili:
+        async def bvid_to_aid(self, bvid):
+            assert bvid == "BVseed"
+            return 123
+
+        async def related_videos(self, aid):
+            assert aid == 123
+            return [
+                {"bvid": "BVseed", "duration": 200},
+                {"bvid": "BVskip", "duration": 200},
+                {"bvid": "BVshort", "duration": 30},
+                {"bvid": "BVnext", "duration": 200, "title": "Next"},
+                {"bvid": "BVnext", "duration": 200},
+            ]
+
+    songs = await radio.related_batch(Bili(), "BVseed", ["BVskip"], 3)
+    assert [(song["bvid"], song["title"]) for song in songs] == [("BVnext", "Next")]

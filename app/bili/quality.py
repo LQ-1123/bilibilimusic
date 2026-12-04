@@ -20,6 +20,7 @@ _QUALITY_ORDER = {30251: 4, 30250: 3, 30280: 2, 30232: 1, 30216: 0}
 # 档位帽（v2.1 弱网降档/流量策略）：tier → 允许的 id 集合；best = 不限。
 # 集合为空命中时回退全量（帽只限流，不拦播放）。
 TIER_ALLOWED = {
+    "source": None,
     "best": None,
     "192": {30280, 30232, 30216},
     "132": {30232, 30216},
@@ -41,6 +42,9 @@ def pick_best_audio(streams, tier: str = "best"):
     """
     if not streams:
         raise ValueError("没有可选音频流")
+    if tier == "source":
+        # 原音播放优先最高规格。同为一种规格时，再按带宽选流。
+        return max(streams, key=lambda s: (_QUALITY_ORDER.get(s.quality_id, -1), s.bandwidth))
     allowed = TIER_ALLOWED.get(tier)
     pool = [s for s in streams if allowed is None or s.quality_id in allowed] or list(streams)
     return max(pool, key=lambda s: (s.bandwidth, _QUALITY_ORDER.get(s.quality_id, -1)))

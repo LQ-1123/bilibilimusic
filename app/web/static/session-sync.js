@@ -112,7 +112,7 @@
       playing: yielding ? false : (trial ? !!trial.playing : !!(P.isPlaying && P.isPlaying())),
       position: trial ? Math.max(0, Number(trial.position) || 0)
                       : (media && isFinite(media.currentTime) ? Math.max(0, media.currentTime) : 0),
-      volume: media && typeof media.volume === "number" ? Math.round(media.volume * 100) : 100,
+      volume: P.getVolume ? Math.round(P.getVolume() * 100) : 100,
       index: trial ? trial.index : (pos && pos.index ? pos.index - 1 : 0),
       queue: q,
       repeat: (function () { var v = localStorage.getItem("bmLoop"); return (v === "all" || v === "one") ? v : "off"; })(),
@@ -820,7 +820,7 @@
         var v = d.payload && Number(d.payload.volume);
         if (isFinite(v)) {
           var m2 = P.activeMedia ? P.activeMedia() : null;
-          if (m2 && typeof m2.volume === "number") m2.volume = Math.max(0, Math.min(1, v / 100));
+          if (m2 && P.setVolume) P.setVolume(Math.max(0, Math.min(1, v / 100)));
           var volEl = $("vol");
           if (volEl) { volEl.value = String(v); volEl.style.setProperty("--p", v + "%"); }
         }

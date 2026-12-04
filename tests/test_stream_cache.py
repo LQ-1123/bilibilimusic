@@ -219,3 +219,56 @@ def test_relay_serves_range_from_disk_while_prefetching():
     assert resp.status_code == 206
     assert _run(_drain(resp)) == big[100:200]
     assert bili2.http.calls == 0
+
+
+def test_source_resolves_current_best_before_serving_cache(monkeypatch):
+    from app.api import routes
+
+    monkeypatch.setattr(routes, "validate_bilibili_url", lambda url: None)
+    legacy = cache.Writer(cache.cache_key("BV1xx411c7mD", 111, "best"))
+    legacy.write(b"old AAC")
+    legacy.finish(len(b"old AAC"))
+    payload = b"current source"
+    bili = _Bili(_HTTP(_Resp(payload)))
+
+    resp = _run(stream_bvid("BV1xx411c7mD", _request(bili), cid=111,
+                            tier="source", range_header=None))
+
+    assert _run(_drain(resp)) == payload
+    assert bili.http.calls > 0
+
+
+def test_source_relay_rejects_whole_response_to_resume_request(monkeypatch):
+    from app.api import routes
+
+    monkeypatch.setattr(routes, "validate_bilibili_url", lambda url: None)
+    payload = bytes(range(251)) * 400
+    prefix_size = 65536
+
+    class Interrupted(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield payload[:prefix_size]
+            raise httpx.ReadError("interrupted")
+
+    async def cdn(request):
+        requested = request.headers["Range"]
+        if requested == "bytes=0-0":
+            return httpx.Response(206, headers={"Content-Range": f"bytes 0-0/{len(payload)}"},
+                                  content=payload[:1])
+        if requested == "bytes=0-":
+            return httpx.Response(206, headers={"Content-Range": f"bytes 0-{len(payload)-1}/{len(payload)}"},
+                                  stream=Interrupted())
+        assert requested == f"bytes={prefix_size}-"
+        return httpx.Response(200, content=payload)
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(cdn)) as http:
+            bili = _Bili(http)
+            resp = await stream_bvid("BV1xx411c7mD", _request(bili), cid=111,
+                                     tier="source", range_header=None)
+            body = await _drain(resp)
+            files = list((settings.data_dir / "audio-cache").glob("*.m4a"))
+            assert body == payload[:prefix_size]
+            assert [p.read_bytes() for p in files] == [payload[:prefix_size]]
+
+    _run(scenario())

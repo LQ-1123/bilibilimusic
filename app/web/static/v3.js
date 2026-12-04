@@ -92,36 +92,6 @@
   applyTheme();
   paintThemeUI();
 
-  // ---------- 音质档位（v2.3：设置里显式选档；自动 = 每首都取当前可用的最高档） ----------
-  // 档位是「帽」：后端在帽内选最高（best 不限，Hi-Res/杜比随会员权益下发）。
-  // app.js 的 netTier/__qualityApply 消费同一存储键 bmQuality。
-  var QUALITY_CYCLE = ["auto", "best", "192", "132", "64"];
-  function qualityMode() {
-    var v = "";
-    try { v = localStorage.getItem("bmQuality") || ""; } catch (e) {}
-    return QUALITY_CYCLE.indexOf(v) >= 0 ? v : "auto";
-  }
-  function qualityText(v) {
-    return v === "auto" ? "自动" : v === "best" ? "最高" : v + "K";
-  }
-  function paintQualityUI() {
-    var text = "音质 · " + qualityText(qualityMode());
-    var mobile = $("acct-quality-label");
-    if (mobile) mobile.textContent = text;
-    var pop = $("pop-quality-label");
-    if (pop) pop.textContent = text;
-  }
-  window.cycleQuality = function () {
-    var next = QUALITY_CYCLE[(QUALITY_CYCLE.indexOf(qualityMode()) + 1) % QUALITY_CYCLE.length];
-    try {
-      if (next === "auto") localStorage.removeItem("bmQuality");
-      else localStorage.setItem("bmQuality", next);
-    } catch (e) {}
-    paintQualityUI();
-    if (window.__qualityApply) window.__qualityApply(); // 正在放的歌原地换档
-  };
-  paintQualityUI();
-
   // ---------- 侧栏主导航：首页=返回主页；推荐=推荐视图；其余跳转待用户指定 ----------
   window.navGo = function (btn) {
     var nav = btn.dataset.nav;
@@ -734,10 +704,9 @@
       if (row) row.click();
     });
   };
-  // v2.1 A5：详情页「电台」＝打开漫游电台并从当前详情第一首开始播；队列见底自动按种子续
+  // 详情页从第一首开始播放混合电台。
   window.playDetailRadio = function () {
-    try { localStorage.setItem("bmRadio", "1"); } catch (e) {}
-    if (window.__syncQueuePills) window.__syncQueuePills();
+    window.__setRadioMode("mixed");
     window.playDetailFirst();
   };
   // 分享该歌单/专辑/合集：真实 B 站链接（#25 统一走 __share 的降级链：原生面板 → 系统分享 → 复制 → 弹窗）
@@ -803,8 +772,20 @@
     window.playStream(items[0].bvid, items[0], null);
   };
 
-  window.playRecRow = function (row) {
+  window.playRecRow = function (row, fromSearch) {
     if (!window.playStream) return;
+    var img = row.querySelector("img");
+    var song = {
+      bvid: row.dataset.bvid,
+      title: (row.querySelector(".t1,.sd-t") || {}).textContent || "",
+      artist: row.dataset.artist || (row.querySelector(".t2") || {}).textContent || "",
+      cover: img ? img.src : "",
+    };
+    if (fromSearch && window.__hasPlaybackQueue && !window.__hasPlaybackQueue()) {
+      window.__trialQueue = { items: [song], i: 0, searchRadio: true };
+      window.playStream(song.bvid, song, null);
+      return;
+    }
     var scope = row.closest(
       ".rack,.tracklist,.dc-track,.sr-grid,.rec-grid,.up-songs,.up-videos,#sd-web"
     ) || row.parentElement;
@@ -825,12 +806,7 @@
         if (items[qi].bvid === row.dataset.bvid) { window.__trialQueue = { items: items, i: qi }; break; }
       }
     }
-    var img = row.querySelector("img");
-    window.playStream(row.dataset.bvid, {
-      title: (row.querySelector(".t1,.sd-t") || {}).textContent || "",
-      artist: row.dataset.artist || (row.querySelector(".t2") || {}).textContent || "",
-      cover: img ? img.src : "",
-    }, null);
+    window.playStream(song.bvid, song, null);
   };
 
   // 歌单增删改后：刷新侧栏；正在看的用户歌单没了就回主页（推荐歌单详情不受影响）
@@ -1392,7 +1368,7 @@
       }
       var row = e.target.closest(".sd-row");
       if (!row || !row.dataset.bvid || !window.playStream) return;
-      window.playRecRow(row);
+      window.playRecRow(row, true);
       close();
     });
     document.addEventListener("click", function (e) {
@@ -1403,19 +1379,22 @@
     });
   })();
 
+  document.querySelectorAll("[data-crossfade-seconds]").forEach(function (select) {
+    try { select.value = localStorage.getItem("bmCrossfade") || "0"; } catch (e) {}
+    if (select.selectedIndex < 0) select.value = "0";
+    select.addEventListener("change", function () {
+      try { localStorage.setItem("bmCrossfade", select.value); } catch (e) {}
+      document.querySelectorAll("[data-crossfade-seconds]").forEach(function (control) {
+        control.value = select.value;
+      });
+    });
+  });
+
   // ---------- 音量（双 audio 元素同步；--p 驱动滑条粉色填充；歌词页 ly-vol 双向同步） ----------
   (function () {
     var vol = $("vol"), lyVol = $("ly-vol");
     var apply = function (v) {
-      ["audio", "audio2"].forEach(function (id) {
-        var el = $(id);
-        if (el) el.volume = v;
-      });
-      // 试听流音量：主音量此前没覆盖 recAudio（试听时调音量无效），这里一并修
-      if (window.BiliPlayer && BiliPlayer.activeMedia) {
-        var m = BiliPlayer.activeMedia();
-        if (m && m.volume !== undefined && m.id !== "audio" && m.id !== "audio2") m.volume = v;
-      }
+      if (window.BiliPlayer) window.BiliPlayer.setVolume(v);
     };
     var syncLy = function (v) {
       if (!lyVol) return;

@@ -78,7 +78,7 @@
       <div class="dt-meta" id="dt-meta"></div>
       <div class="dt-acts">
         <button class="btn-play" type="button" onclick="playDetailFirst()">播放</button>
-        <button class="btn-share" type="button" onclick="playDetailRadio()" title="开漫游电台并从这里开始播：队列播完自动按当前歌续">∞ 电台</button>
+        <button class="btn-share" type="button" onclick="playDetailRadio()" title="从这里开始播放混合电台">∞ 电台</button>
         <button class="btn-share" type="button" onclick="shareDetail()" title="分享该歌单（B 站收藏夹链接）">↗ 分享</button>
         <button class="btn-share" id="dt-delete-album" type="button" onclick="deleteDetailAlbum()" hidden>删除专辑</button>
       </div>
@@ -142,9 +142,8 @@
     <button class="acct-row" type="button" onclick="document.getElementById('btn-export').click()"><span>⤴</span>导出歌单链接</button>
     {% endif %}
     <button class="acct-row" type="button" onclick="cycleTheme()"><span>◐</span><span id="acct-theme-label">外观 · 自动</span></button>
-    <button class="acct-row" type="button" onclick="cycleQuality()"><span>♪</span><span id="acct-quality-label">音质 · 自动</span></button>
+    {% include "partials/crossfade_setting.html" %}
     <button class="acct-row hidden" type="button" id="acct-battery" onclick="requestBatteryWhitelist()"><span>⚡</span><span>防卡顿 · 加入电池白名单</span></button>
-    <button class="acct-row" type="button" onclick="toggleNorm()"><span>≡</span><span id="acct-norm-label">音量均衡 · 开</span></button>
     <button class="acct-row" type="button" onclick="clearListenCache()"><span>◇</span><span id="acct-cache-label" class="cache-label">听歌缓存</span></button>
     {% if logged_in %}
     <!-- #41：手机端账号页补上「退出登录」（原来只在桌面侧栏的用户弹层里） -->

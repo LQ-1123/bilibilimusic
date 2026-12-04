@@ -45,7 +45,7 @@
   <div class="sec-head"><h2>歌曲</h2></div>
   <div class="sr-grid">
     {% for r in songs %}
-    <div class="sr-song" data-bvid="{{ r.bvid }}" data-artist="{{ r.artist }}" onclick="playRecRow(this)" title="{{ r.title }}">
+    <div class="sr-song" data-bvid="{{ r.bvid }}" data-artist="{{ r.artist }}" onclick="playRecRow(this, true)" title="{{ r.title }}">
       <span class="im"><img src="{{ r.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
       <span class="t1" title="{{ r.title }}">{{ r.title }}</span>
       <span class="t2">{{ r.artist }}</span>

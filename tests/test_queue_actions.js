@@ -10,6 +10,7 @@ function harness(state = {}) {
   const context = vm.createContext({
     playlist: state.playlist || [],
     current: state.current === undefined ? -1 : state.current,
+    recActive: false,
     window: Object.assign({}, state.window, { __toast: (m) => notices.push(m) }),
     renderQueue() { context.rendered = (context.rendered || 0) + 1; },
     planChain() { context.planned = (context.planned || 0) + 1; },

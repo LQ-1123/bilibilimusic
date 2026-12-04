@@ -29,6 +29,11 @@ def test_same_bandwidth_tie_breaks_by_perceptual_order():
     assert pick_best_audio(streams).quality_id == 30251
 
 
+def test_source_prefers_lossless_spec_even_when_lossy_track_has_higher_bandwidth():
+    streams = [_s(30251, 400_000), _s(30250, 760_000), _s(30280, 320_000)]
+    assert pick_best_audio(streams, tier="source").quality_id == 30251
+
+
 def test_unknown_id_falls_back_to_bandwidth():
     streams = [_s(99999, 320_000), _s(30232, 130_000)]
     assert pick_best_audio(streams).quality_id == 99999

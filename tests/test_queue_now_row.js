@@ -19,6 +19,7 @@ function harness(state = {}) {
     playlist: state.playlist || [],
     current: state.current === undefined ? -1 : state.current,
     recActive: !!state.recActive,
+    mixedRadio: !!state.mixedRadio,
     window: Object.assign({}, state.window),
     queueDisplayItems: [],
     escapeHtml: (s) => String(s || ""),
