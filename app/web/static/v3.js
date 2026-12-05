@@ -1237,6 +1237,34 @@
     var up = $("up-panel");
     document.body.classList.toggle("up-open", !!up && !up.classList.contains("hidden"));
   }
+  // ---------- 手机端穿透点击抑制（#player-bar 展开 / #lyrics-panel 下滑收起后的幽灵 click） ----------
+  var ghostClickUntil = 0, ghostClickTimer = 0;
+  function clearGhostClick() {
+    ghostClickUntil = 0;
+    if (ghostClickTimer) { clearTimeout(ghostClickTimer); ghostClickTimer = 0; }
+  }
+  function swallowNextGhostClick(ms) {
+    clearGhostClick();
+    var dur = Math.max(120, Number(ms) || 500);
+    ghostClickUntil = Date.now() + dur;
+    ghostClickTimer = setTimeout(clearGhostClick, dur);
+  }
+  function closeLyricsMenus() {
+    if (window.__closeSongMenu) window.__closeSongMenu();
+    else { var sm = $("song-menu"); if (sm) sm.hidden = true; }
+    if (window.__hidePlMenu) window.__hidePlMenu();
+    if (window.__closeQueueMenu) window.__closeQueueMenu();
+  }
+  window.addEventListener("pointerdown", function () { clearGhostClick(); }, true);
+  window.addEventListener("click", function (ev) {
+    if (ghostClickUntil && Date.now() <= ghostClickUntil) {
+      clearGhostClick();
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    }
+  }, true);
+
   // ---------- 播放胶囊 ⇄ 播放详情页：零重排 GPU 弹簧形变引擎 ----------
   var PlayerPillMorph = (function () {
     var FRAME_CLS = "ly-pill-frame", COVER_CLS = "ly-morph-cover";
@@ -1249,7 +1277,7 @@
     ];
     var SVG_PROPS = ["display", "width", "height", "color", "fill", "stroke"];
     var state = {
-      active: false, target: 0, pos: 0, vel: 0, raf: 0, lastTs: 0, startTs: 0,
+      active: false, scrubbing: false, target: 0, pos: 0, vel: 0, raf: 0, lastTs: 0, startTs: 0,
       panel: null, frame: null, surface: null, ghostWrap: null, coverFly: null,
       toCoverEl: null, contentEls: [], fadeOnlyEls: [],
       pillInsets: null, pillRad: 29,
@@ -1486,6 +1514,7 @@
 
     function finish() {
       state.active = false;
+      state.scrubbing = false;
       state.raf = 0;
       state.lastTs = 0;
       state.startTs = 0;
@@ -1528,6 +1557,7 @@
 
     function start(panel, toTarget) {
       if (!panel) return;
+      state.scrubbing = false;
       if (reduceMotion()) {
         if (state.raf) { cancelAnimationFrame(state.raf); state.raf = 0; }
         state.active = false;
@@ -1574,13 +1604,66 @@
       state.raf = requestAnimationFrame(tick);
     }
 
+    function beginDrag(panel) {
+      if (!panel || panel.classList.contains("hidden") || reduceMotion()) return false;
+      closeLyricsMenus();
+      if (state.active && state.panel === panel) {
+        if (state.raf) { cancelAnimationFrame(state.raf); state.raf = 0; }
+        state.scrubbing = true;
+        state.target = 0;
+        state.vel = 0;
+        return true;
+      }
+      if (!setupSession(panel)) return false;
+      state.active = true;
+      state.scrubbing = true;
+      state.target = 0;
+      state.pos = 1;
+      state.vel = 0;
+      state.lastTs = 0;
+      state.startTs = 0;
+      paintFrame(1);
+      return true;
+    }
+
+    function scrubDrag(progress) {
+      if (!state.active || !state.scrubbing) return;
+      var p = Math.max(0, Math.min(1, progress));
+      state.pos = p;
+      paintFrame(p);
+    }
+
+    function endDrag(shouldClose, releaseVel) {
+      if (!state.active || !state.scrubbing) return;
+      state.scrubbing = false;
+      state.target = shouldClose ? 0 : 1;
+      state.startTs = 0;
+      state.lastTs = 0;
+      if (shouldClose) {
+        state.vel = Math.min(-0.6, Math.max(-7, typeof releaseVel === "number" && isFinite(releaseVel) ? releaseVel : -0.8));
+      } else {
+        state.vel = Math.max(-1.5, Math.min(4, typeof releaseVel === "number" && isFinite(releaseVel) ? releaseVel : 0.4));
+      }
+      if (Math.abs(state.target - state.pos) < 0.004 && Math.abs(state.vel) < 0.05) {
+        state.pos = state.target;
+        state.vel = 0;
+        finish();
+        return;
+      }
+      state.raf = requestAnimationFrame(tick);
+    }
+
     return {
       open: function (panel) {
         if (window.__flushPlayOrbFX) window.__flushPlayOrbFX();
         start(panel, 1);
       },
       close: function (panel) { start(panel, 0); },
-      isClosing: function () { return state.active && state.target === 0; }
+      beginDrag: beginDrag,
+      scrubDrag: scrubDrag,
+      endDrag: endDrag,
+      isClosing: function () { return state.active && !state.scrubbing && state.target === 0; },
+      isScrubbing: function () { return state.active && state.scrubbing; }
     };
   })();
 
@@ -1604,10 +1687,7 @@
   window.__hidePanel = function (el) {
     if (!el || el.classList.contains("hidden")) return;
     if (el.id === "lyrics-panel") {
-      if (window.__closeSongMenu) window.__closeSongMenu();
-      else { var sm = $("song-menu"); if (sm) sm.hidden = true; }
-      if (window.__hidePlMenu) window.__hidePlMenu();
-      if (window.__closeQueueMenu) window.__closeQueueMenu();
+      closeLyricsMenus();
       PlayerPillMorph.close(el);
       return;
     }
@@ -2539,7 +2619,7 @@
   (function () {
     var bar = $("player-bar");
     if (!bar || !window.toggleLyrics) return;
-    var tap = null, lastPointerTapAt = 0;
+    var tap = null, lastPointerTapAt = 0, swallowBarTouchEnd = false;
     var clearPress = function () { bar.classList.remove("bar-pressing"); };
     var isControlTarget = function (t) {
       if (!t || !t.closest) return false;
@@ -2547,7 +2627,9 @@
       if (window.innerWidth > 900 && t.closest("#player-artist")) return true;
       return false;
     };
+    bar.addEventListener("touchstart", function () { swallowBarTouchEnd = false; }, { passive: true });
     bar.addEventListener("pointerdown", function (e) {
+      swallowBarTouchEnd = false;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (isControlTarget(e.target)) return;
       tap = { pid: e.pointerId, x: e.clientX, y: e.clientY };
@@ -2570,13 +2652,22 @@
       if (Date.now() - Number(bar.dataset.dragAt || 0) < 200) return;
       if (Math.hypot(dx, dy) >= 14) return;
       lastPointerTapAt = Date.now();
+      swallowBarTouchEnd = true;
+      swallowNextGhostClick(500);
+      e.stopPropagation();
       toggleLyrics();
     });
-    bar.addEventListener("pointercancel", function () { tap = null; clearPress(); });
+    bar.addEventListener("pointercancel", function () { tap = null; swallowBarTouchEnd = false; clearPress(); });
+    bar.addEventListener("touchend", function (e) {
+      if (!swallowBarTouchEnd) return;
+      swallowBarTouchEnd = false;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
     bar.addEventListener("click", function (e) {
       if (Date.now() - lastPointerTapAt < 450) return;
       if (Date.now() - Number(bar.dataset.dragAt || 0) < 350) return;
       if (isControlTarget(e.target)) return;
+      e.stopPropagation();
       toggleLyrics();
     });
   })();
@@ -2718,46 +2809,148 @@
       if (window.__isDesktop && window.__isDesktop()) { window.__toggleQueueDrawer(); return; }
       if (window.__toggleQueueView) window.__toggleQueueView();
     });
-    // 手机端去掉顶部收起钮后，在播放页空白/顶部/未滚动到顶的列表处下滑即可缩回播放胶囊
-    var pull = null, suppressClickUntil = 0;
+    // 手机端在播放页空白/顶部/未滚动到顶的列表处下滑时，形变进度实时跟手缩回播放胶囊
+    var pull = null, touchPull = null, swallowPanelTouchEnd = false;
+    function computeDragSpan() {
+      return Math.max(240, Math.min(440, (window.innerHeight || 760) * 0.48));
+    }
+    panel.addEventListener("touchstart", function (e) {
+      swallowPanelTouchEnd = false;
+      touchPull = null;
+      if (window.innerWidth > 900) return;
+      if (panel.classList.contains("hidden") || panel.classList.contains("morphing")) return;
+      if (e.target.closest("button, input, a, #song-menu, #pl-menu, #q-menu")) return;
+      var scroller = e.target.closest("#lyrics-scroll, #queue-view .q-scroll");
+      if (scroller && scroller.scrollTop <= 2 && e.touches && e.touches[0]) {
+        touchPull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scroller: scroller, mode: "" };
+      }
+    }, { passive: true });
+    panel.addEventListener("touchmove", function (e) {
+      if (!touchPull || !e.touches || !e.touches[0]) return;
+      if (touchPull.mode === "scroll") return;
+      if (touchPull.mode === "drag") {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      var dx = e.touches[0].clientX - touchPull.x;
+      var dy = e.touches[0].clientY - touchPull.y;
+      if (touchPull.scroller.scrollTop > 2 || dy < -3 || (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy))) {
+        touchPull.mode = "scroll";
+        return;
+      }
+      if (dy > 3 && dy >= Math.abs(dx)) {
+        touchPull.mode = "drag";
+        if (e.cancelable) e.preventDefault();
+      }
+    }, { passive: false });
+    panel.addEventListener("touchend", function (e) {
+      var lockedPull = pull && pull.locked;
+      touchPull = null;
+      if (!swallowPanelTouchEnd && !lockedPull) return;
+      swallowPanelTouchEnd = false;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    panel.addEventListener("touchcancel", function () {
+      touchPull = null;
+      swallowPanelTouchEnd = false;
+    });
     panel.addEventListener("pointerdown", function (e) {
+      swallowPanelTouchEnd = false;
       if (window.innerWidth > 900) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (panel.classList.contains("hidden") || panel.classList.contains("morphing")) return;
       if (e.target.closest("button, input, a, #song-menu, #pl-menu, #q-menu")) return;
       var scroller = e.target.closest("#lyrics-scroll, #queue-view .q-scroll");
       if (scroller && scroller.scrollTop > 2) return;
-      pull = { pid: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), locked: false };
+      pull = {
+        pid: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        dragOriginY: e.clientY,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        vy: 0,
+        span: computeDragSpan(),
+        scroller: scroller,
+        locked: false,
+        scrubbing: false
+      };
     });
-    panel.addEventListener("pointermove", function (e) {
+    window.addEventListener("pointermove", function (e) {
       if (!pull || e.pointerId !== pull.pid) return;
       var dx = e.clientX - pull.x, dy = e.clientY - pull.y;
       if (!pull.locked) {
-        if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy)) { pull = null; return; }
-        if (dy < -10) { pull = null; return; }
-        if (dy >= 14 && dy > Math.abs(dx) * 1.2) pull.locked = true;
+        if (pull.scroller && pull.scroller.scrollTop > 2) { pull = null; return; }
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { pull = null; return; }
+        if (dy < -8) { pull = null; return; }
+        if (dy >= 8 && dy > Math.abs(dx) * 1.15) {
+          pull.locked = true;
+          pull.dragOriginY = e.clientY;
+          pull.lastY = e.clientY;
+          pull.lastT = performance.now();
+          pull.vy = 0;
+          clearFly();
+          pull.scrubbing = PlayerPillMorph.beginDrag(panel);
+        } else {
+          return;
+        }
+      }
+      if (pull.scrubbing && !PlayerPillMorph.isScrubbing()) {
+        pull = null;
+        return;
+      }
+      var now = performance.now();
+      var dt = now - pull.lastT;
+      if (dt > 0) {
+        var instVy = (e.clientY - pull.lastY) / Math.max(8, dt);
+        pull.vy = pull.vy * 0.45 + instVy * 0.55;
+        pull.lastY = e.clientY;
+        pull.lastT = now;
+      }
+      if (pull.scrubbing) {
+        var effectiveDy = Math.max(0, e.clientY - pull.dragOriginY);
+        var progress = 1 - Math.min(1, effectiveDy / pull.span);
+        PlayerPillMorph.scrubDrag(progress);
       }
     });
-    panel.addEventListener("pointerup", function (e) {
+    window.addEventListener("pointerup", function (e) {
       if (!pull || e.pointerId !== pull.pid) return;
       var p = pull;
       pull = null;
-      var dx = e.clientX - p.x, dy = e.clientY - p.y;
-      var dt = Math.max(16, Date.now() - p.t);
-      var vy = dy / dt;
-      if (dy > Math.abs(dx) * 1.2 && (dy >= 56 || (dy >= 34 && vy >= 0.45))) {
-        suppressClickUntil = Date.now() + 350;
+      if (!p.locked) return;
+      swallowPanelTouchEnd = true;
+      swallowNextGhostClick(500);
+      var effectiveDy = Math.max(0, e.clientY - p.dragOriginY);
+      var dragFraction = effectiveDy / p.span;
+      var staleMs = performance.now() - p.lastT;
+      var vy = staleMs > 80 ? 0 : p.vy * Math.max(0, 1 - staleMs / 100);
+      var shouldClose = (dragFraction >= 0.28 && vy >= -0.25) || (effectiveDy >= 44 && vy >= 0.48);
+      if (p.scrubbing) {
+        if (PlayerPillMorph.isScrubbing()) {
+          var releaseVel = -(vy * 1000) / p.span;
+          PlayerPillMorph.endDrag(shouldClose, releaseVel);
+          if (shouldClose) {
+            var btnLy = $("btn-lyrics");
+            if (btnLy) btnLy.classList.remove("on");
+          }
+        }
+      } else if (shouldClose) {
         var closeBtn = $("btn-lyrics-close");
         if (closeBtn) closeBtn.click();
       }
     });
-    panel.addEventListener("pointercancel", function () { pull = null; });
-    panel.addEventListener("click", function (e) {
-      if (Date.now() < suppressClickUntil) {
-        e.preventDefault();
-        e.stopPropagation();
+    function cancelPanelPull(e) {
+      if (!pull) return;
+      if (e && e.pointerId != null && e.pointerId !== pull.pid) return;
+      var p = pull;
+      pull = null;
+      touchPull = null;
+      if (p.scrubbing && PlayerPillMorph.isScrubbing()) {
+        PlayerPillMorph.endDrag(false, 0);
       }
-    }, true);
+    }
+    window.addEventListener("pointercancel", cancelPanelPull);
+    window.addEventListener("blur", cancelPanelPull);
   })();
 
   // ---------- 歌词页控制条：进度/时间跟随当前媒体（曲库歌或试听流），seek 双向 ----------

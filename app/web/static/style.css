@@ -1925,7 +1925,9 @@ body.msearch-input .edge-blur-bottom{display:none !important}
   #player-artist{display:block;font-size:11.5px;margin-top:2px}
   #task-list{left:12px;bottom:150px;max-width:calc(100vw - 24px)}
   /* 手机端播放页（Apple Music 式）：去顶部收起钮（下拉即可收回胶囊），封面/歌词/队列居中列 + 宽松呼吸感 */
-  #lyrics-panel{display:flex;flex-direction:column;--ly-col:min(88%,420px)}
+  #lyrics-panel{display:flex;flex-direction:column;--ly-col:min(88%,420px);touch-action:none;overscroll-behavior:contain}
+  #lyrics-panel #lyrics-scroll,#lyrics-panel #queue-view .q-scroll{touch-action:pan-y;overscroll-behavior-y:contain}
+  #lyrics-panel #ly-seek{touch-action:pan-x}
   .ly-volhost{display:none} /* 手机端不需要音量条 */
   .l-left{flex:none;display:flex;flex-direction:column;align-items:center;
     padding:calc(16px + var(--inset-top, env(safe-area-inset-top, 0px))) 0 0}
