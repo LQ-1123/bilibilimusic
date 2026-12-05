@@ -71,6 +71,15 @@ def list_playlists() -> list[Playlist]:
         )
 
 
+def next_untitled_name(prefix: str = "新建播放列表") -> str:
+    """生成不重名的空白播放列表默认名：新建播放列表1、新建播放列表2…"""
+    existing = {p.name.strip() for p in list_playlists()}
+    n = 1
+    while f"{prefix}{n}" in existing:
+        n += 1
+    return f"{prefix}{n}"
+
+
 def get_playlist(pid: int) -> Playlist | None:
     with new_session() as session:
         return session.get(Playlist, pid)

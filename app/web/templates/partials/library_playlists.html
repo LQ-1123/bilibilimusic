@@ -1,0 +1,24 @@
+{% if cards %}
+<div class="mlib-pl-rack">
+  {% for c in cards %}
+  <button type="button" class="mlib-pl-card"
+          data-pl="{{ c.id }}" data-name="{{ c.name }}"
+          data-count="{{ c.count }}" data-default="{{ '1' if c.default else '0' }}"
+          data-singles="{{ c.singles_count }}" data-albums="{{ c.albums_count }}"
+          data-hue="{{ c.hue }}" style="--h:{{ c.hue }}"
+          onclick="openDetailFrom(this)" title="打开播放列表「{{ c.name }}」">
+    <span class="mlib-pl-cov{% if not c.cover %} no-cov{% endif %}">
+      {% if c.cover %}
+      <img src="{{ c.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+      {% else %}
+      <svg aria-hidden="true"><use href="#i-note"/></svg>
+      {% endif %}
+    </span>
+    <span class="mlib-t1">{{ c.name }}</span>
+    <span class="mlib-t2">{% if c.albums_count %}{{ c.singles_count }} 首单曲 · {{ c.albums_count }} 个合集{% else %}{{ c.count }} 首{% endif %}</span>
+  </button>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">还没有播放列表，点击右上角新建一个。</div>
+{% endif %}

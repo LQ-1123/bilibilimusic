@@ -130,7 +130,7 @@
       b.classList.toggle("on", b === btn);
     });
     detailOrigin = "home";
-    syncMobileTabs(nav === "stats" ? "history" : "home");
+    syncMobileTabs(nav === "stats" ? "recap" : "home");
   };
 
   // ---------- UP 主视图：左列表（拼音排序/头像懒解析）+ 右详情 ----------
@@ -256,6 +256,7 @@
       downAccum = 0; upAccum = 0;
       lastScrollY = mainEl ? mainEl.scrollTop : 0;
       document.body.classList.remove("m-compact");
+      if (mainEl) mainEl.classList.toggle("scrolled", lastScrollY > 64);
       if (topBlur) topBlur.classList.toggle("scrolled", lastScrollY > 14);
     }
     window.__clearMobileCompact = clearMobileCompact;
@@ -419,40 +420,84 @@
     if (quit) quit.addEventListener("click", function () { setOpen(false); window.logoutNow(); });
   })();
 
-  // 手机主页右上角头像弹层（外观 / 同步 / 账号 / 退出）
+  // 手机右上角头像系统设置弹层（主页与回顾页共用触发器）
   (function () {
-    var btn = $("m-avatar-btn"), pop = $("m-avatar-pop");
-    if (!btn || !pop) return;
+    var pop = $("m-avatar-pop");
+    if (!pop) return;
+    var activeBtn = null;
     function closePop() {
       pop.hidden = true;
-      btn.setAttribute("aria-expanded", "false");
+      document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
+        t.setAttribute("aria-expanded", "false");
+      });
+      activeBtn = null;
     }
     window.__closeMobileAvatarPop = closePop;
-    btn.addEventListener("click", function (e) {
-      if (document.body.dataset.auth === "0") {
-        e.stopImmediatePropagation();
-        if (window.openLogin) openLogin();
+    document.addEventListener("click", function (e) {
+      var trigger = e.target.closest && e.target.closest(".m-avatar-trigger");
+      if (trigger) {
+        e.stopPropagation();
+        if (!pop.hidden && activeBtn === trigger) { closePop(); return; }
+        paintThemeUI();
+        if (window.__refreshCacheRow) window.__refreshCacheRow();
+        var r = trigger.getBoundingClientRect();
+        pop.style.top = Math.round(r.bottom + 8) + "px";
+        pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
+        pop.hidden = false;
+        document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
+          t.setAttribute("aria-expanded", t === trigger ? "true" : "false");
+        });
+        activeBtn = trigger;
         return;
       }
-    }, true);
-    btn.addEventListener("click", function (e) {
-      e.stopPropagation();
-      if (!pop.hidden) { closePop(); return; }
-      paintThemeUI();
-      var r = btn.getBoundingClientRect();
-      pop.style.top = Math.round(r.bottom + 8) + "px";
-      pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
-      pop.hidden = false;
-      btn.setAttribute("aria-expanded", "true");
+      if (!pop.hidden && !pop.contains(e.target)) closePop();
     });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
-    document.addEventListener("click", function (e) {
-      if (!pop.hidden && !pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closePop();
-    });
     window.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && !pop.hidden) closePop();
     });
   })();
+
+  // 「回顾」页热力图自动滚到最右（最近日期）与交互（热力格提示 / 月度关键词切换）
+  function scrollRecapHeatmapToLatest() {
+    requestAnimationFrame(function () {
+      document.querySelectorAll("[data-hm-scroll]").forEach(function (el) {
+        if (el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth;
+      });
+    });
+  }
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    if (e.target && e.target.closest && e.target.closest("#view-stats")) {
+      scrollRecapHeatmapToLatest();
+    }
+  });
+  document.addEventListener("click", function (e) {
+    var cell = e.target.closest && e.target.closest("[data-hm-tip]");
+    if (cell) {
+      var box = cell.closest(".hv-hm-box");
+      if (box) {
+        box.querySelectorAll(".hm-cell.is-picked").forEach(function (c) { c.classList.remove("is-picked"); });
+        cell.classList.add("is-picked");
+        var readout = box.querySelector("[data-hm-readout]");
+        if (readout) readout.textContent = cell.dataset.hmTip || "";
+      }
+      return;
+    }
+    var mktab = e.target.closest && e.target.closest(".mk-tab");
+    if (mktab) {
+      var mbox = mktab.closest(".hv-mk-box");
+      if (!mbox) return;
+      var idx = mktab.dataset.mkIdx;
+      mbox.querySelectorAll(".mk-tab").forEach(function (b) {
+        var on = b.dataset.mkIdx === idx;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      mbox.querySelectorAll(".mk-panel").forEach(function (p) {
+        p.hidden = p.dataset.mkPanel !== idx;
+      });
+    }
+  });
 
   // ---------- 导航 ----------
   var searchReturnTab = "home";
@@ -460,7 +505,8 @@
   var SEARCH_TAB_ICONS = {
     home: { out: "#i-tab-home-out", fill: "#i-tab-home-fill" },
     library: { out: "#i-tab-lib-out", fill: "#i-tab-lib-fill" },
-    account: { out: "#i-tab-user-out", fill: "#i-tab-user-fill" },
+    recap: { out: "#i-tab-recap-out", fill: "#i-tab-recap-fill" },
+    history: { out: "#i-tab-recap-out", fill: "#i-tab-recap-fill" },
   };
   function syncNavOrbIcon(tabName) {
     var name = (tabName && SEARCH_TAB_ICONS[tabName]) ? tabName : (document.body.dataset.mtab || "home");
@@ -572,6 +618,8 @@
       document.body.classList.remove("in-detail");
       if (window.switchView) switchView("library");
       syncMobileTabs("library");
+      if (mainEl) mainEl.scrollTop = 0;
+      if (window.__clearMobileCompact) window.__clearMobileCompact();
       return;
     }
     if (cur === "detail" && (detailOrigin === "library" || detailOrigin === "lib-playlists" || detailOrigin === "lib-albums")) {
@@ -580,6 +628,8 @@
       document.body.classList.remove("in-detail");
       if (window.switchView) switchView(backTo);
       syncMobileTabs("library");
+      if (mainEl) mainEl.scrollTop = 0;
+      if (window.__clearMobileCompact) window.__clearMobileCompact();
       return;
     }
     if (window.goHome) goHome();
@@ -664,6 +714,7 @@
       }
     }
     if (mainEl) mainEl.scrollTop = 0;
+    if (window.__clearMobileCompact) window.__clearMobileCompact();
   };
 
   window.openAllSongsFromLibrary = function () {
@@ -682,11 +733,16 @@
     document.body.classList.remove("in-detail");
     syncMobileTabs("library");
     if (window.switchView) switchView("library");
+    var homePls = $("mlib-home-pls");
+    if (homePls && !homePls.children.length && window.htmx) {
+      htmx.ajax("GET", "/partials/playlists?mode=library", { target: "#mlib-home-pls", swap: "innerHTML" });
+    }
     var rec = $("mlib-recent");
     if (rec && !rec.children.length && window.htmx) {
       htmx.ajax("GET", "/partials/library-recent", { target: "#mlib-recent", swap: "innerHTML" });
     }
     if (mainEl) mainEl.scrollTop = 0;
+    if (window.__clearMobileCompact) window.__clearMobileCompact();
   };
 
   function closeDetail() {
@@ -907,6 +963,7 @@
       }
     }
     if (mainEl) mainEl.scrollTop = 0;
+    if (window.__clearMobileCompact) window.__clearMobileCompact();
   }
 
   function mosaicHtml(covers) {
@@ -1905,16 +1962,38 @@
     });
   })();
 
-  document.querySelectorAll("[data-crossfade-seconds]").forEach(function (select) {
-    try { select.value = localStorage.getItem("bmCrossfade") || "0"; } catch (e) {}
-    if (select.selectedIndex < 0) select.value = "0";
-    select.addEventListener("change", function () {
-      try { localStorage.setItem("bmCrossfade", select.value); } catch (e) {}
-      document.querySelectorAll("[data-crossfade-seconds]").forEach(function (control) {
-        control.value = select.value;
+  (function () {
+    var VALID_CF = ["0", "0.5", "1", "1.5", "2"];
+    function normalizeCf(v) {
+      var s = String(v || "0");
+      return VALID_CF.indexOf(s) !== -1 ? s : "0";
+    }
+    function paintCrossfadeUI(val) {
+      var v = normalizeCf(val);
+      document.querySelectorAll("[data-crossfade-seconds]").forEach(function (box) {
+        box.querySelectorAll("[data-cf-val]").forEach(function (btn) {
+          var on = btn.dataset.cfVal === v;
+          btn.classList.toggle("on", on);
+          btn.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        var lb = box.querySelector("[data-cf-label]");
+        if (lb) {
+          lb.textContent = v === "0" ? "关闭" : v + " 秒";
+          lb.classList.toggle("is-on", v !== "0");
+        }
       });
-    });
-  });
+    }
+    var savedCf = "0";
+    try { savedCf = localStorage.getItem("bmCrossfade") || "0"; } catch (e) {}
+    paintCrossfadeUI(savedCf);
+    document.addEventListener("click", function (e) {
+      var btn = e.target.closest && e.target.closest(".cf-opt[data-cf-val]");
+      if (!btn) return;
+      var v = normalizeCf(btn.dataset.cfVal);
+      try { localStorage.setItem("bmCrossfade", v); } catch (e) {}
+      paintCrossfadeUI(v);
+    }, true);
+  })();
 
   // ---------- 音量（双 audio 元素同步；--p 驱动滑条粉色填充；歌词页 ly-vol 双向同步） ----------
   (function () {
@@ -2693,21 +2772,15 @@
       }
       return;
     }
-    if (backTab === "history") {
+    if (backTab === "recap" || backTab === "history" || backTab === "account") {
       detailOrigin = "home";
       $("app").dataset.view = "stats";
       document.body.classList.remove("in-detail");
-      syncMobileTabs("history");
+      syncMobileTabs("recap");
       if (window.htmx) htmx.trigger(document.body, "bm-stats");
       if (mainEl) mainEl.scrollTop = 0;
-      return;
-    }
-    if (backTab === "account") {
-      detailOrigin = "home";
-      $("app").dataset.view = "home";
-      document.body.classList.remove("in-detail");
-      syncMobileTabs("account");
-      if (mainEl) mainEl.scrollTop = 0;
+      if (window.__clearMobileCompact) window.__clearMobileCompact();
+      scrollRecapHeatmapToLatest();
       return;
     }
     goHome();
@@ -2718,24 +2791,18 @@
     // Tab 切换不压栈且清空已压栈（#1）；任何 Tab 都先退出详情态与手机搜索态
     if (name === "library") {
       window.openLibraryTab();
-    } else if (name === "history") {
+    } else if (name === "recap" || name === "history" || name === "account") {
       clearMobileSearchState();
-      // v2.3 最近播放：与桌面侧栏「播放历史」同一视图（#view-stats），进页即拉最新流水
+      // 「回顾」：与桌面侧栏「回顾」共用 #view-stats（热力图 + 风格/关键词 + UP + 历史）
       collapseOverlays();
       detailOrigin = "home";
       $("app").dataset.view = "stats";
       document.body.classList.remove("in-detail");
-      syncMobileTabs("history");
+      syncMobileTabs("recap");
       if (window.htmx) htmx.trigger(document.body, "bm-stats");
       if (mainEl) mainEl.scrollTop = 0;
-    } else if (name === "account") {
-      clearMobileSearchState();
-      collapseOverlays();
-      detailOrigin = "home";
-      $("app").dataset.view = "home";
-      document.body.classList.remove("in-detail");
-      syncMobileTabs("account");
-      if (mainEl) mainEl.scrollTop = 0;
+      if (window.__clearMobileCompact) window.__clearMobileCompact();
+      scrollRecapHeatmapToLatest();
     } else {
       goHome();
       if (mainEl) mainEl.scrollTop = 0;

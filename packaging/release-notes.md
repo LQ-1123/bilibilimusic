@@ -1,116 +1,129 @@
-## BiliMusic v2.3.0: 播放历史 + 音质设置 + 主题跟随修复 / play history + quality setting + theme-follow fix
+﻿## BiliMusic v2.4.0: 云母雾面 UI 焕新 + 回顾 + 直接进入 / Smoked Mica redesign + Recap + no splash
 
-v2.3 主题「把反馈清单清完」：播放历史重设计成独立页面、音质可显式选档、深浅色跟随系统修复，外加播放中继与多分 P 路由两块底层加固。
+v2.4 主题「去塑料味」：整套界面换成云母雾面质感，新增「回顾」听歌洞察页，并砍掉开屏页直接进入。
 
-- **播放历史（全新页面）**：桌面侧栏「播放历史」+ 手机底部新增「最近播放」Tab 共用同一视图——累计收听大字时长、最常听全量 Top 10 组成可连播的歌单（▶ 播放全部）、最近流水按天分组；全部为横滑大封面卡片（名次徽章 / 时刻角标），无图表。手机账号页的统计卡（柱状图）已移除。 / A redesigned play-history page (desktop sidebar + new mobile tab): total listening time, all-time top-10 playlist, and day-grouped recent plays as horizontal card racks — no charts.
-- **封面保真**：播放流水落账即带封面；老流水按曲库回填，仍缺的经 B 站 view 接口一次性懒补并回写库——此后零外呼，每一行都有真实封面。 / Covers are written into play logs at playback time, backfilled from the library, then lazily fetched once from bilibili and persisted — every row has a real cover.
-- **音质设置**：侧栏弹层与账号页新增「音质」选项（自动 / 最高 / 192K / 132K / 64K），切换立即对正在放的歌生效（保进度换流）。自动 = 每首都取当前可用最高档（Hi-Res 随会员权益）；移除了蜂窝自动降 192K 与弱网静默 64K 两个糊音来源（显式选档后弱网自愈不再降档）。 / Explicit quality setting that re-streams the current song in place; auto now means always-best (cellular 192K cap and silent 64K downgrade removed).
-- **主题跟随修复**：顶栏圆钮改会话级切换（不再永久钉死偏好），持久化入口收敛到三态循环（自动/浅色/深色）；存储键迁移让老用户自然回到「跟随系统」；Android 壳 uiMode 已入 configChanges，系统切换实时推送。 / Theme toggle is now session-scoped so manual toggles can no longer pin the app away from system theme; storage-key migration resets everyone back to "follow system".
-- **播放中继（v2.2 遗产）**：起播即后台整曲预取边下边读，客户端全程只吃本地磁盘——锁屏/切应用/网络瞬断不再打进播放流。 / Relay mode: full-track background prefetch on play start; playback only ever reads local disk.
-- **多分 P 路由（#44）**：曲库歌按导入时存的 cid 路由（不再一律播 P1），播放历史/试听同样带 cid；响度与统计按正确键落账。 / Multi-part songs route by stored cid everywhere, including history playback.
-- **CI**：tag 驱动三平台构建 + 模拟器冒烟不变；APK 产物名随 tag。
-- 版本号：android 2.3.0(16)、desktop 2.3.0
-- 回归：pytest 252 过 / node --test 64 过
+- **云母雾面界面**：纯净白 / 石墨底色，去掉背景晕染与拟玻璃高光；首页大图暗色蒙版歌单、可左右横滑的每日精选、顶部/底部渐进虚化；下滑时导航缩成小球，播放条嵌在导航球与搜索球之间。 / Clean mica surfaces, dark-scrimmed poster cards, swipeable daily picks, progressive edge blur, and a scroll-driven compact dock.
+- **回顾（原「账号」/「播放历史」）**：粉色 GitHub 风格每日听歌活跃图、最喜欢的风格、每月听歌关键词、最喜欢的 UP 主、听得最多的歌与播放历史。 / New Recap tab: pink daily listening heatmap, favorite styles, monthly keywords, favorite creators, top songs and history.
+- **系统设置收进头像弹层**：外观、淡入淡出（分段选择器）、同步、导出、听歌缓存、退出登录统一在右上角头像菜单。 / All settings live in the avatar popover.
+- **资料库**：专辑改为封面大图 + 标题在封面下；资料库首页新增「播放列表」横架；新建歌单一键生成「新建播放列表N」；各子页顶部补齐渐进虚化。 / Library: clean album covers with titles below, playlist shelf, one-tap blank playlists, top blur everywhere.
+- **探索与分类**：14 张真实封面分类卡 + 热门搜索标签；移除搜索框无效的清除按钮。 / Browse: 14 photographic category cards and hot-search tags.
+- **砍掉开屏页**：Android 与桌面端不再显示启动插画，窗口直接进入（深浅色底色跟随系统，后端就绪后淡入）；启动失败改为弹窗/状态行提示。 / Splash removed on Android and desktop.
+- 版本号：android 2.4.0(17)、desktop 2.4.0
+- 已知：`tests/test_stream_cache.py`、`tests/test_stream_fallback.py` 在 Windows 本地有 10 个既有失败（与本版无关）。
+## BiliMusic v2.3.0: 鎾斁鍘嗗彶 + 闊宠川璁剧疆 + 涓婚璺熼殢淇 / play history + quality setting + theme-follow fix
 
-## BiliMusic v2.2.0: 音量均衡 + 轻缓存 + 听歌统计 / loudness normalization + listen cache + listening report
+v2.3 涓婚銆屾妸鍙嶉娓呭崟娓呭畬銆嶏細鎾斁鍘嗗彶閲嶈璁℃垚鐙珛椤甸潰銆侀煶璐ㄥ彲鏄惧紡閫夋。銆佹繁娴呰壊璺熼殢绯荤粺淇锛屽鍔犳挱鏀句腑缁т笌澶氬垎 P 璺敱涓ゅ潡搴曞眰鍔犲浐銆?
 
-v2.2 主题「背景音的最后一块拼图」：响度不再忽大忽小、断网有兜底、配色整体重做，外加本地听歌报告。
+- **鎾斁鍘嗗彶锛堝叏鏂伴〉闈級**锛氭闈晶鏍忋€屾挱鏀惧巻鍙层€? 鎵嬫満搴曢儴鏂板銆屾渶杩戞挱鏀俱€峊ab 鍏辩敤鍚屼竴瑙嗗浘鈥斺€旂疮璁℃敹鍚ぇ瀛楁椂闀裤€佹渶甯稿惉鍏ㄩ噺 Top 10 缁勬垚鍙繛鎾殑姝屽崟锛堚柖 鎾斁鍏ㄩ儴锛夈€佹渶杩戞祦姘存寜澶╁垎缁勶紱鍏ㄩ儴涓烘í婊戝ぇ灏侀潰鍗＄墖锛堝悕娆″窘绔?/ 鏃跺埢瑙掓爣锛夛紝鏃犲浘琛ㄣ€傛墜鏈鸿处鍙烽〉鐨勭粺璁″崱锛堟煴鐘跺浘锛夊凡绉婚櫎銆?/ A redesigned play-history page (desktop sidebar + new mobile tab): total listening time, all-time top-10 playlist, and day-grouped recent plays as horizontal card racks 鈥?no charts.
+- **灏侀潰淇濈湡**锛氭挱鏀炬祦姘磋惤璐﹀嵆甯﹀皝闈紱鑰佹祦姘存寜鏇插簱鍥炲～锛屼粛缂虹殑缁?B 绔?view 鎺ュ彛涓€娆℃€ф噿琛ュ苟鍥炲啓搴撯€斺€旀鍚庨浂澶栧懠锛屾瘡涓€琛岄兘鏈夌湡瀹炲皝闈€?/ Covers are written into play logs at playback time, backfilled from the library, then lazily fetched once from bilibili and persisted 鈥?every row has a real cover.
+- **闊宠川璁剧疆**锛氫晶鏍忓脊灞備笌璐﹀彿椤垫柊澧炪€岄煶璐ㄣ€嶉€夐」锛堣嚜鍔?/ 鏈€楂?/ 192K / 132K / 64K锛夛紝鍒囨崲绔嬪嵆瀵规鍦ㄦ斁鐨勬瓕鐢熸晥锛堜繚杩涘害鎹㈡祦锛夈€傝嚜鍔?= 姣忛閮藉彇褰撳墠鍙敤鏈€楂樻。锛圚i-Res 闅忎細鍛樻潈鐩婏級锛涚Щ闄や簡铚傜獫鑷姩闄?192K 涓庡急缃戦潤榛?64K 涓や釜绯婇煶鏉ユ簮锛堟樉寮忛€夋。鍚庡急缃戣嚜鎰堜笉鍐嶉檷妗ｏ級銆?/ Explicit quality setting that re-streams the current song in place; auto now means always-best (cellular 192K cap and silent 64K downgrade removed).
+- **涓婚璺熼殢淇**锛氶《鏍忓渾閽敼浼氳瘽绾у垏鎹紙涓嶅啀姘镐箙閽夋鍋忓ソ锛夛紝鎸佷箙鍖栧叆鍙ｆ敹鏁涘埌涓夋€佸惊鐜紙鑷姩/娴呰壊/娣辫壊锛夛紱瀛樺偍閿縼绉昏鑰佺敤鎴疯嚜鐒跺洖鍒般€岃窡闅忕郴缁熴€嶏紱Android 澹?uiMode 宸插叆 configChanges锛岀郴缁熷垏鎹㈠疄鏃舵帹閫併€?/ Theme toggle is now session-scoped so manual toggles can no longer pin the app away from system theme; storage-key migration resets everyone back to "follow system".
+- **鎾斁涓户锛坴2.2 閬椾骇锛?*锛氳捣鎾嵆鍚庡彴鏁存洸棰勫彇杈逛笅杈硅锛屽鎴风鍏ㄧ▼鍙悆鏈湴纾佺洏鈥斺€旈攣灞?鍒囧簲鐢?缃戠粶鐬柇涓嶅啀鎵撹繘鎾斁娴併€?/ Relay mode: full-track background prefetch on play start; playback only ever reads local disk.
+- **澶氬垎 P 璺敱锛?44锛?*锛氭洸搴撴瓕鎸夊鍏ユ椂瀛樼殑 cid 璺敱锛堜笉鍐嶄竴寰嬫挱 P1锛夛紝鎾斁鍘嗗彶/璇曞惉鍚屾牱甯?cid锛涘搷搴︿笌缁熻鎸夋纭敭钀借处銆?/ Multi-part songs route by stored cid everywhere, including history playback.
+- **CI**锛歵ag 椹卞姩涓夊钩鍙版瀯寤?+ 妯℃嫙鍣ㄥ啋鐑熶笉鍙橈紱APK 浜х墿鍚嶉殢 tag銆?
+- 鐗堟湰鍙凤細android 2.3.0(16)銆乨esktop 2.3.0
+- 鍥炲綊锛歱ytest 252 杩?/ node --test 64 杩?
 
-- **音量均衡（A4）**：播放时客户端实测整曲响度并对齐到 -16dB（增益上限 +9/-12dB，防底噪放大与削波）；实测结果按曲落库、跨设备共享——电脑学过的歌手机首播即对齐；门内听满 20 秒才学习，跳过不污染统计；账号页开关（默认开），试听/电台流同样进均衡。 / Loudness is measured client-side while playing and aligned to -16dB; learned values sync via backend so every device starts aligned. Toggle on the account page.
-- **gapless**：距结尾 7 秒预载下一首到另一轨，播完瞬间换轨零等待；队列重排、弱网降档、拖进度时预载自动作废回退。 / Next track is preloaded 7s before the end for a gapless handover.
-- **轻缓存（T1）**：播放穿写落盘——只缓存听过的，池上限 500MB、满则淘汰最久未听；重播直出本地不碰 CDN；解析或 CDN 全挂时回放缓存里听过的部分（听到一半断网，也能放完那半首）；账号页一行状态 + 一键清空，无管理界面。 / A 500MB write-through cache of what you actually listened to: replays never touch the CDN, and offline fallback serves the heard part.
-- **暗色配色整体重做**（北极星 Apple Music）：中性石墨体系替换旧版蓝紫偏色，文本走 Apple 深色语义（#f5f5f7 / 60% / 30%）；播放胶囊与 UP 主面板的硬编码紫黑一并 token 化；亮色主题不动。 / Dark palette rebuilt on neutral graphite with Apple dark text semantics.
-- **听歌统计（B6）**：本地播放流水，切歌/播完/停试听/关页四个落账点；分钟用真实收听秒数、跳过不计；本周分钟 + 近 7 天柱状 + 本周最常听 + 本周歌手。手机在账号页，桌面在用户弹层「听歌统计」，两处共用一份模板。 / A local, algorithm-free listening report: weekly minutes, 7-day bars, top songs and artists.
-- **锁屏/切后台瞬卡三连修**（#45 后续）：停顿自愈改「先软后硬」——先原地微退 0.25s 重发 Range 请求（后端重新解析换新 CDN 节点，无感接上），2.5s 仍停才整段重开；AudioContext 被 WebView 后台挂起时在回前台/播放事件自动 resume；Android renderer 固定 IMPORTANT 优先级 + 电池优化白名单引导（账号页「防卡顿 · 加入电池白名单」）。每次自愈向服务端日志发一条取证（元素状态/缓冲/前后台/档位），复现有实锤。 / Tiered stall recovery, AudioContext auto-resume, background renderer kept alive, battery-optimization whitelist prompt.
-- **CI**：APK 产物名随 tag 动态生成（修 v2.1.0 产物名错版）；分段下载 `os.pwrite` 改跨平台 `lseek+write`（Windows 测试真实跑绿）。
-- 版本号：android 2.2.0(15)、desktop 2.2.0
-- 回归：pytest 246 过 / node --test 61 过
+## BiliMusic v2.2.0: 闊抽噺鍧囪　 + 杞荤紦瀛?+ 鍚瓕缁熻 / loudness normalization + listen cache + listening report
 
-## BiliMusic v2.1.0: 不断播 + 电台 / never-ending playback + radio
+v2.2 涓婚銆岃儗鏅煶鐨勬渶鍚庝竴鍧楁嫾鍥俱€嶏細鍝嶅害涓嶅啀蹇藉ぇ蹇藉皬銆佹柇缃戞湁鍏滃簳銆侀厤鑹叉暣浣撻噸鍋氾紝澶栧姞鏈湴鍚瓕鎶ュ憡銆?
 
-v2.1 主题「不断播 + 电台」落地：发现的活外包给 B 站相关推荐，自己只管调度；播放的底线是不断。
+- **闊抽噺鍧囪　锛圓4锛?*锛氭挱鏀炬椂瀹㈡埛绔疄娴嬫暣鏇插搷搴﹀苟瀵归綈鍒?-16dB锛堝鐩婁笂闄?+9/-12dB锛岄槻搴曞櫔鏀惧ぇ涓庡墛娉級锛涘疄娴嬬粨鏋滄寜鏇茶惤搴撱€佽法璁惧鍏变韩鈥斺€旂數鑴戝杩囩殑姝屾墜鏈洪鎾嵆瀵归綈锛涢棬鍐呭惉婊?20 绉掓墠瀛︿範锛岃烦杩囦笉姹℃煋缁熻锛涜处鍙烽〉寮€鍏筹紙榛樿寮€锛夛紝璇曞惉/鐢靛彴娴佸悓鏍疯繘鍧囪　銆?/ Loudness is measured client-side while playing and aligned to -16dB; learned values sync via backend so every device starts aligned. Toggle on the account page.
+- **gapless**锛氳窛缁撳熬 7 绉掗杞戒笅涓€棣栧埌鍙︿竴杞紝鎾畬鐬棿鎹㈣建闆剁瓑寰咃紱闃熷垪閲嶆帓銆佸急缃戦檷妗ｃ€佹嫋杩涘害鏃堕杞借嚜鍔ㄤ綔搴熷洖閫€銆?/ Next track is preloaded 7s before the end for a gapless handover.
+- **杞荤紦瀛橈紙T1锛?*锛氭挱鏀剧┛鍐欒惤鐩樷€斺€斿彧缂撳瓨鍚繃鐨勶紝姹犱笂闄?500MB銆佹弧鍒欐窐姹版渶涔呮湭鍚紱閲嶆挱鐩村嚭鏈湴涓嶇 CDN锛涜В鏋愭垨 CDN 鍏ㄦ寕鏃跺洖鏀剧紦瀛橀噷鍚繃鐨勯儴鍒嗭紙鍚埌涓€鍗婃柇缃戯紝涔熻兘鏀惧畬閭ｅ崐棣栵級锛涜处鍙烽〉涓€琛岀姸鎬?+ 涓€閿竻绌猴紝鏃犵鐞嗙晫闈€?/ A 500MB write-through cache of what you actually listened to: replays never touch the CDN, and offline fallback serves the heard part.
+- **鏆楄壊閰嶈壊鏁翠綋閲嶅仛**锛堝寳鏋佹槦 Apple Music锛夛細涓€х煶澧ㄤ綋绯绘浛鎹㈡棫鐗堣摑绱亸鑹诧紝鏂囨湰璧?Apple 娣辫壊璇箟锛?f5f5f7 / 60% / 30%锛夛紱鎾斁鑳跺泭涓?UP 涓婚潰鏉跨殑纭紪鐮佺传榛戜竴骞?token 鍖栵紱浜壊涓婚涓嶅姩銆?/ Dark palette rebuilt on neutral graphite with Apple dark text semantics.
+- **鍚瓕缁熻锛圔6锛?*锛氭湰鍦版挱鏀炬祦姘达紝鍒囨瓕/鎾畬/鍋滆瘯鍚?鍏抽〉鍥涗釜钀借处鐐癸紱鍒嗛挓鐢ㄧ湡瀹炴敹鍚鏁般€佽烦杩囦笉璁★紱鏈懆鍒嗛挓 + 杩?7 澶╂煴鐘?+ 鏈懆鏈€甯稿惉 + 鏈懆姝屾墜銆傛墜鏈哄湪璐﹀彿椤碉紝妗岄潰鍦ㄧ敤鎴峰脊灞傘€屽惉姝岀粺璁°€嶏紝涓ゅ鍏辩敤涓€浠芥ā鏉裤€?/ A local, algorithm-free listening report: weekly minutes, 7-day bars, top songs and artists.
+- **閿佸睆/鍒囧悗鍙扮灛鍗′笁杩炰慨**锛?45 鍚庣画锛夛細鍋滈】鑷剤鏀广€屽厛杞悗纭€嶁€斺€斿厛鍘熷湴寰€€ 0.25s 閲嶅彂 Range 璇锋眰锛堝悗绔噸鏂拌В鏋愭崲鏂?CDN 鑺傜偣锛屾棤鎰熸帴涓婏級锛?.5s 浠嶅仠鎵嶆暣娈甸噸寮€锛汚udioContext 琚?WebView 鍚庡彴鎸傝捣鏃跺湪鍥炲墠鍙?鎾斁浜嬩欢鑷姩 resume锛汚ndroid renderer 鍥哄畾 IMPORTANT 浼樺厛绾?+ 鐢垫睜浼樺寲鐧藉悕鍗曞紩瀵硷紙璐﹀彿椤点€岄槻鍗￠】 路 鍔犲叆鐢垫睜鐧藉悕鍗曘€嶏級銆傛瘡娆¤嚜鎰堝悜鏈嶅姟绔棩蹇楀彂涓€鏉″彇璇侊紙鍏冪礌鐘舵€?缂撳啿/鍓嶅悗鍙?妗ｄ綅锛夛紝澶嶇幇鏈夊疄閿ゃ€?/ Tiered stall recovery, AudioContext auto-resume, background renderer kept alive, battery-optimization whitelist prompt.
+- **CI**锛欰PK 浜х墿鍚嶉殢 tag 鍔ㄦ€佺敓鎴愶紙淇?v2.1.0 浜х墿鍚嶉敊鐗堬級锛涘垎娈典笅杞?`os.pwrite` 鏀硅法骞冲彴 `lseek+write`锛圵indows 娴嬭瘯鐪熷疄璺戠豢锛夈€?
+- 鐗堟湰鍙凤細android 2.2.0(15)銆乨esktop 2.2.0
+- 鍥炲綊锛歱ytest 246 杩?/ node --test 61 杩?
 
-- **漫游电台（A5）**：队列面板 ∞ 开关（或详情页「电台」按钮）打开后，队列见底自动以当前歌为种子从推荐池续歌（试听流，不落盘）；跳过电台歌＝出池负反馈。推荐池靠起播搭车采集维持，频控三重闸（同种子去重 / 全局 10 分钟 / 每日 20 次），零后台任务。
-- **音质放开（A3）**：fnval 带 Hi-Res/杜比位，best/192/132/64 档位帽由后端消费；**修复 Hi-Res 永远拿不到的解析 bug**——`dash.flac` 是 `{display, audio}` 包装层，流在 `flac.audio` 之下，旧代码把包装层直接喂解析器导致无损被静默丢弃（恰好被「非会员不下发」掩盖，会员到期复充后真机暴露）；含两种响应形态的回归测试。
-- **弱网自动降档（A6）**：Wi-Fi/桌面走最高档（Hi-Res 随会员权益）、蜂窝限 192K、弱网降 64K 后 10 分钟窗口自然回升。
-- **队列稳定（A1）**：playurl 多候选节点按序换源重试（首字节前），CDN 单点故障不再 502，回归覆盖。
-- **播放页档位小字**：实际音质（Hi-Res/192K/杜比…）显示在进度条下方居中；镜像态不显示本机探测值。账号页写死的「音质最高 192K」文案移除。
-- **收藏星身份归一**：曲库索引按 bvid 注册别名——同一首歌从 UP 主页（试听流）与从歌单（曲库行）进来星状态一致；试听态点星取消收藏不再走重导入兜底。
-- **队列滑动窗口**：三胶囊（随机/循环/∞）与「播放队列」表头固定，滚动只发生在列表窗口内，上/下边缘 mask 渐隐软收，不硬截断。
-- **曲库正在播放标记**：当前播放行序号位显示粉色音谱动画（暂停时冻结），打开详情页/列表重渲染后自动补打标记。
-- **Windows 滚轮 ↔ 横排**：悬停在专辑架 / UP 热门 / 风格胶囊等横排上时垂直滚轮平移为横向滚动，滚到头自然交给页面。
-- 版本号：android 2.1.0(14)、desktop 2.1.0
-- 回归：pytest 219 过（1 项失败为 Windows 缺 `os.pwrite` 的既有平台限制，与本版无关）/ node --test 53
+## BiliMusic v2.1.0: 涓嶆柇鎾?+ 鐢靛彴 / never-ending playback + radio
 
-## BiliMusic v2.0.1: 收藏语义定稿与体验修缮 / star semantics settled, polish release
+v2.1 涓婚銆屼笉鏂挱 + 鐢靛彴銆嶈惤鍦帮細鍙戠幇鐨勬椿澶栧寘缁?B 绔欑浉鍏虫帹鑽愶紝鑷繁鍙璋冨害锛涙挱鏀剧殑搴曠嚎鏄笉鏂€?
 
-v2.0.1 是 v2.0.0 跨端串流之后的第一个打磨版：没有新功能，全是「用起来别扭」的清算。
-/ v2.0.1 is a polish release on top of the v2.0.0 streaming rework — no new features, just clearing everything that felt off.
+- **婕父鐢靛彴锛圓5锛?*锛氶槦鍒楅潰鏉?鈭?寮€鍏筹紙鎴栬鎯呴〉銆岀數鍙般€嶆寜閽級鎵撳紑鍚庯紝闃熷垪瑙佸簳鑷姩浠ュ綋鍓嶆瓕涓虹瀛愪粠鎺ㄨ崘姹犵画姝岋紙璇曞惉娴侊紝涓嶈惤鐩橈級锛涜烦杩囩數鍙版瓕锛濆嚭姹犺礋鍙嶉銆傛帹鑽愭睜闈犺捣鎾惌杞﹂噰闆嗙淮鎸侊紝棰戞帶涓夐噸闂革紙鍚岀瀛愬幓閲?/ 鍏ㄥ眬 10 鍒嗛挓 / 姣忔棩 20 娆★級锛岄浂鍚庡彴浠诲姟銆?
+- **闊宠川鏀惧紑锛圓3锛?*锛歠nval 甯?Hi-Res/鏉滄瘮浣嶏紝best/192/132/64 妗ｄ綅甯界敱鍚庣娑堣垂锛?*淇 Hi-Res 姘歌繙鎷夸笉鍒扮殑瑙ｆ瀽 bug**鈥斺€擿dash.flac` 鏄?`{display, audio}` 鍖呰灞傦紝娴佸湪 `flac.audio` 涔嬩笅锛屾棫浠ｇ爜鎶婂寘瑁呭眰鐩存帴鍠傝В鏋愬櫒瀵艰嚧鏃犳崯琚潤榛樹涪寮冿紙鎭板ソ琚€岄潪浼氬憳涓嶄笅鍙戙€嶆帺鐩栵紝浼氬憳鍒版湡澶嶅厖鍚庣湡鏈烘毚闇诧級锛涘惈涓ょ鍝嶅簲褰㈡€佺殑鍥炲綊娴嬭瘯銆?
+- **寮辩綉鑷姩闄嶆。锛圓6锛?*锛歐i-Fi/妗岄潰璧版渶楂樻。锛圚i-Res 闅忎細鍛樻潈鐩婏級銆佽渹绐濋檺 192K銆佸急缃戦檷 64K 鍚?10 鍒嗛挓绐楀彛鑷劧鍥炲崌銆?
+- **闃熷垪绋冲畾锛圓1锛?*锛歱layurl 澶氬€欓€夎妭鐐规寜搴忔崲婧愰噸璇曪紙棣栧瓧鑺傚墠锛夛紝CDN 鍗曠偣鏁呴殰涓嶅啀 502锛屽洖褰掕鐩栥€?
+- **鎾斁椤垫。浣嶅皬瀛?*锛氬疄闄呴煶璐紙Hi-Res/192K/鏉滄瘮鈥︼級鏄剧ず鍦ㄨ繘搴︽潯涓嬫柟灞呬腑锛涢暅鍍忔€佷笉鏄剧ず鏈満鎺㈡祴鍊笺€傝处鍙烽〉鍐欐鐨勩€岄煶璐ㄦ渶楂?192K銆嶆枃妗堢Щ闄ゃ€?
+- **鏀惰棌鏄熻韩浠藉綊涓€**锛氭洸搴撶储寮曟寜 bvid 娉ㄥ唽鍒悕鈥斺€斿悓涓€棣栨瓕浠?UP 涓婚〉锛堣瘯鍚祦锛変笌浠庢瓕鍗曪紙鏇插簱琛岋級杩涙潵鏄熺姸鎬佷竴鑷达紱璇曞惉鎬佺偣鏄熷彇娑堟敹钘忎笉鍐嶈蛋閲嶅鍏ュ厹搴曘€?
+- **闃熷垪婊戝姩绐楀彛**锛氫笁鑳跺泭锛堥殢鏈?寰幆/鈭烇級涓庛€屾挱鏀鹃槦鍒椼€嶈〃澶村浐瀹氾紝婊氬姩鍙彂鐢熷湪鍒楄〃绐楀彛鍐咃紝涓?涓嬭竟缂?mask 娓愰殣杞敹锛屼笉纭埅鏂€?
+- **鏇插簱姝ｅ湪鎾斁鏍囪**锛氬綋鍓嶆挱鏀捐搴忓彿浣嶆樉绀虹矇鑹查煶璋卞姩鐢伙紙鏆傚仠鏃跺喕缁擄級锛屾墦寮€璇︽儏椤?鍒楄〃閲嶆覆鏌撳悗鑷姩琛ユ墦鏍囪銆?
+- **Windows 婊氳疆 鈫?妯帓**锛氭偓鍋滃湪涓撹緫鏋?/ UP 鐑棬 / 椋庢牸鑳跺泭绛夋í鎺掍笂鏃跺瀭鐩存粴杞钩绉讳负妯悜婊氬姩锛屾粴鍒板ご鑷劧浜ょ粰椤甸潰銆?
+- 鐗堟湰鍙凤細android 2.1.0(14)銆乨esktop 2.1.0
+- 鍥炲綊锛歱ytest 219 杩囷紙1 椤瑰け璐ヤ负 Windows 缂?`os.pwrite` 鐨勬棦鏈夊钩鍙伴檺鍒讹紝涓庢湰鐗堟棤鍏筹級/ node --test 53
 
-### 收藏星语义定稿 / Star semantics, settled
+## BiliMusic v2.0.1: 鏀惰棌璇箟瀹氱涓庝綋楠屼慨缂?/ star semantics settled, polish release
 
-- **三处入口（播放条星 / 歌词页星 / 歌单行内星）取消行为完全一致**，服务端按歌曲所在容器分流：单视频＝移出曲库并取消 B 站收藏；多 P 专辑＝仅该分 P 退出曲库（B 站视频级收藏与专辑容器都不动，可再点星收回）；系列合集＝该视频行退出并取消其 B 站收藏。 / The three star buttons now share one semantics, dispatched by container type on the server.
-- **修掉幽灵收藏**：此前单曲取消只动本地——歌在应用里消失、B 站收藏夹里却还在，且同步永远不再管它。现在取消即真正取消。 / Uncollecting a single video now actually unfavorites it on Bilibili instead of leaving a ghost.
-- **多 P 专辑保持「逐分 P 挑歌」**：导入后曲目默认不进曲库（星是灰的），点星才收进曲库；「整张专辑移除」只保留在专辑详情页的删除按钮。 / Multi-P albums keep per-track picking; whole-album removal lives only on the album page.
+v2.0.1 鏄?v2.0.0 璺ㄧ涓叉祦涔嬪悗鐨勭涓€涓墦纾ㄧ増锛氭病鏈夋柊鍔熻兘锛屽叏鏄€岀敤璧锋潵鍒壄銆嶇殑娓呯畻銆?
+/ v2.0.1 is a polish release on top of the v2.0.0 streaming rework 鈥?no new features, just clearing everything that felt off.
 
-### 音质与播放 / Audio & playback
+### 鏀惰棌鏄熻涔夊畾绋?/ Star semantics, settled
 
-- **修复音质选档逻辑**：此前按「档位 id 数字最大」选流，而 B 站 id 数字大小与音质无关（Hi-Res 的 id 小于 192K）；现按带宽取最高、同带宽按感知优先级决胜。当前档位不变（192K），但为后续放开高音质扫清了地雷。 / Stream selection now picks by bandwidth with perceptual tie-break, not by id.
+- **涓夊鍏ュ彛锛堟挱鏀炬潯鏄?/ 姝岃瘝椤垫槦 / 姝屽崟琛屽唴鏄燂級鍙栨秷琛屼负瀹屽叏涓€鑷?*锛屾湇鍔＄鎸夋瓕鏇叉墍鍦ㄥ鍣ㄥ垎娴侊細鍗曡棰戯紳绉诲嚭鏇插簱骞跺彇娑?B 绔欐敹钘忥紱澶?P 涓撹緫锛濅粎璇ュ垎 P 閫€鍑烘洸搴擄紙B 绔欒棰戠骇鏀惰棌涓庝笓杈戝鍣ㄩ兘涓嶅姩锛屽彲鍐嶇偣鏄熸敹鍥烇級锛涚郴鍒楀悎闆嗭紳璇ヨ棰戣閫€鍑哄苟鍙栨秷鍏?B 绔欐敹钘忋€?/ The three star buttons now share one semantics, dispatched by container type on the server.
+- **淇帀骞界伒鏀惰棌**锛氭鍓嶅崟鏇插彇娑堝彧鍔ㄦ湰鍦扳€斺€旀瓕鍦ㄥ簲鐢ㄩ噷娑堝け銆丅 绔欐敹钘忓す閲屽嵈杩樺湪锛屼笖鍚屾姘歌繙涓嶅啀绠″畠銆傜幇鍦ㄥ彇娑堝嵆鐪熸鍙栨秷銆?/ Uncollecting a single video now actually unfavorites it on Bilibili instead of leaving a ghost.
+- **澶?P 涓撹緫淇濇寔銆岄€愬垎 P 鎸戞瓕銆?*锛氬鍏ュ悗鏇茬洰榛樿涓嶈繘鏇插簱锛堟槦鏄伆鐨勶級锛岀偣鏄熸墠鏀惰繘鏇插簱锛涖€屾暣寮犱笓杈戠Щ闄ゃ€嶅彧淇濈暀鍦ㄤ笓杈戣鎯呴〉鐨勫垹闄ゆ寜閽€?/ Multi-P albums keep per-track picking; whole-album removal lives only on the album page.
 
-### 界面 / UI
+### 闊宠川涓庢挱鏀?/ Audio & playback
 
-- **主题跟随系统**：系统深浅色自动切换（含日落定时切换）时应用实时跟随；此前首次启动就把检测到的主题写死在本地、永不跟随。手动切换仍然有效。 / The app theme now follows the OS in real time until you override it manually.
-- **短歌名不再被磨砂吃掉**：播放条/歌词页标题的两侧羽化改挂在「真溢出才启用」的走马灯状态上，一行放得下的歌名完整清晰显示。 / Title edge-fade now applies only when the marquee actually overflows.
-- **登录二维码**：保存到相册后不再自动跳走 B 站 App；触屏浏览器改为提示长按保存（不再下载无用的文件）。 / QR save no longer yanks you into the Bilibili app; touch browsers get a long-press hint instead of a file download.
+- **淇闊宠川閫夋。閫昏緫**锛氭鍓嶆寜銆屾。浣?id 鏁板瓧鏈€澶с€嶉€夋祦锛岃€?B 绔?id 鏁板瓧澶у皬涓庨煶璐ㄦ棤鍏筹紙Hi-Res 鐨?id 灏忎簬 192K锛夛紱鐜版寜甯﹀鍙栨渶楂樸€佸悓甯﹀鎸夋劅鐭ヤ紭鍏堢骇鍐宠儨銆傚綋鍓嶆。浣嶄笉鍙橈紙192K锛夛紝浣嗕负鍚庣画鏀惧紑楂橀煶璐ㄦ壂娓呬簡鍦伴浄銆?/ Stream selection now picks by bandwidth with perceptual tie-break, not by id.
 
-### 其它 / Other
+### 鐣岄潰 / UI
 
-- Android versionCode 13（2.0.1），覆盖安装不丢数据。
-- 台账遗留：#24 多 P 曲目名冗余已由「只保留分 P 名 + 存量一次性收敛迁移」解决（随本版发货确认）；#28 见上。
+- **涓婚璺熼殢绯荤粺**锛氱郴缁熸繁娴呰壊鑷姩鍒囨崲锛堝惈鏃ヨ惤瀹氭椂鍒囨崲锛夋椂搴旂敤瀹炴椂璺熼殢锛涙鍓嶉娆″惎鍔ㄥ氨鎶婃娴嬪埌鐨勪富棰樺啓姝诲湪鏈湴銆佹案涓嶈窡闅忋€傛墜鍔ㄥ垏鎹粛鐒舵湁鏁堛€?/ The app theme now follows the OS in real time until you override it manually.
+- **鐭瓕鍚嶄笉鍐嶈纾ㄧ爞鍚冩帀**锛氭挱鏀炬潯/姝岃瘝椤垫爣棰樼殑涓や晶缇藉寲鏀规寕鍦ㄣ€岀湡婧㈠嚭鎵嶅惎鐢ㄣ€嶇殑璧伴┈鐏姸鎬佷笂锛屼竴琛屾斁寰椾笅鐨勬瓕鍚嶅畬鏁存竻鏅版樉绀恒€?/ Title edge-fade now applies only when the marquee actually overflows.
+- **鐧诲綍浜岀淮鐮?*锛氫繚瀛樺埌鐩稿唽鍚庝笉鍐嶈嚜鍔ㄨ烦璧?B 绔?App锛涜Е灞忔祻瑙堝櫒鏀逛负鎻愮ず闀挎寜淇濆瓨锛堜笉鍐嶄笅杞芥棤鐢ㄧ殑鏂囦欢锛夈€?/ QR save no longer yanks you into the Bilibili app; touch browsers get a long-press hint instead of a file download.
 
-### 安装 / Installers
+### 鍏跺畠 / Other
+
+- Android versionCode 13锛?.0.1锛夛紝瑕嗙洊瀹夎涓嶄涪鏁版嵁銆?
+- 鍙拌处閬楃暀锛?24 澶?P 鏇茬洰鍚嶅啑浣欏凡鐢便€屽彧淇濈暀鍒?P 鍚?+ 瀛橀噺涓€娆℃€ф敹鏁涜縼绉汇€嶈В鍐筹紙闅忔湰鐗堝彂璐х‘璁わ級锛?28 瑙佷笂銆?
+
+### 瀹夎 / Installers
 
 - macOS: `BiliMusic-2.0.1-mac-arm64.dmg` / `BiliMusic-2.0.1-mac-x64.dmg`
 - Windows: `BiliMusic-2.0.1-win-x64.exe`
 - Android: `BiliMusic-2.0.1-android.apk` (arm64-v8a / x86_64)
 - `SHA256SUMS.txt` for verification
 
-> 数据目录沿用旧版本，升级零迁移。 / Data directories are reused; no migration on upgrade.
+> 鏁版嵁鐩綍娌跨敤鏃х増鏈紝鍗囩骇闆惰縼绉汇€?/ Data directories are reused; no migration on upgrade.
 
 ---
 
-## BiliMusic v2.0.0: 跨端串流重做——手机一点就走 / streaming, reimagined
+## BiliMusic v2.0.0: 璺ㄧ涓叉祦閲嶅仛鈥斺€旀墜鏈轰竴鐐瑰氨璧?/ streaming, reimagined
 
 Desktop v2.0.0 and Android v2.0.0 are a major feature release on top of v1.3.0.
 
-v2.0.0 把 v1.3.0 的「跨端接力」做成了一套**不用学的手势**：手机打开就自动连上同一账号的电脑，
-播放条本身就是状态显示和遥控器，往上一拖就能把声音丢给另一台设备。
+v2.0.0 鎶?v1.3.0 鐨勩€岃法绔帴鍔涖€嶅仛鎴愪簡涓€濂?*涓嶇敤瀛︾殑鎵嬪娍**锛氭墜鏈烘墦寮€灏辫嚜鍔ㄨ繛涓婂悓涓€璐﹀彿鐨勭數鑴戯紝
+鎾斁鏉℃湰韬氨鏄姸鎬佹樉绀哄拰閬ユ帶鍣紝寰€涓婁竴鎷栧氨鑳芥妸澹伴煶涓㈢粰鍙︿竴鍙拌澶囥€?
 
-### 串流 / Streaming
+### 涓叉祦 / Streaming
 
-- **零点击自动连接**：手机冷启动 1.5s 后自动扫局域网，按账号指纹（`sha256("bilimusic-lan:" + mid)`，不传明文 mid）命中同一账号的电脑就自动切过去；正在放歌的那台会被优先选中。找不到就安静地用本机，不弹错、不卡。 / Zero-tap auto-connect: the phone finds the machine on the same account, preferring the one currently playing.
-- **播放条即遥控器**：打开任意设备，播放条直接显示另一台正在放的那首（封面/歌名/歌手 + 进度实时追随）。中键**短按＝遥控对面**播放/暂停，上一首/下一首、拖进度、拖音量全部作用在**在放的那台**上。 / The player bar mirrors the other device and becomes its remote.
-- **手势串流（手机）**：把播放条**往上拖**——条子缩成一颗小团跟手、整屏背景糊掉、设备变成页面中央的**球阵**（在放的那台是粉圈球 + 远端音量条）；手指丢到哪颗球就串到哪台。**往下拉**＝回到本机播放。设备不在列表里就取消，条子归位。 / Drag the bar up to grab a device out of the orb field; drag down to bring playback home.
-- **桌面端**：播放条上的**设备图标**打开设备列表（点一行即切换）；长按在桌面不绑。 / Desktop keeps an explicit device list.
-- **串流态点歌＝对面换歌**：手机当遥控时点歌（含**未收藏的试听**、主页推荐、最近播放），声音在电脑那边响，手机自己不出声——不会两头一起放。 / Tapping a song while mirroring hands the queue to the active device.
-- **详情页/歌词页跟着远端走**：镜像态进歌曲详情页看到的是**远端正在放的那首**（歌词、进度、播放键、上下曲全部遥控对面），不再是空白或上一首。 / Song detail follows the remote track.
-- **粉色光晕 = 串流标识**：镜像态播放条走一圈沿边游走的粉色光点；歌手位回归**歌手名**（设备名只放在 hover 里），点歌手＝跳远端那首的 UP 主页。 / A pink rim-light marks mirror mode; the artist slot shows the artist again.
-- **串流零提示**：切换设备的成功与进度**全部不弹胶囊**——结果只由播放条（镜像 + 粉光）体现；只有失败才出声（设备未响应 / 拿不到队列 / 接管失败 / 浏览器拦了自动播放）。 / No toasts for successful streaming actions.
+- **闆剁偣鍑昏嚜鍔ㄨ繛鎺?*锛氭墜鏈哄喎鍚姩 1.5s 鍚庤嚜鍔ㄦ壂灞€鍩熺綉锛屾寜璐﹀彿鎸囩汗锛坄sha256("bilimusic-lan:" + mid)`锛屼笉浼犳槑鏂?mid锛夊懡涓悓涓€璐﹀彿鐨勭數鑴戝氨鑷姩鍒囪繃鍘伙紱姝ｅ湪鏀炬瓕鐨勯偅鍙颁細琚紭鍏堥€変腑銆傛壘涓嶅埌灏卞畨闈欏湴鐢ㄦ湰鏈猴紝涓嶅脊閿欍€佷笉鍗°€?/ Zero-tap auto-connect: the phone finds the machine on the same account, preferring the one currently playing.
+- **鎾斁鏉″嵆閬ユ帶鍣?*锛氭墦寮€浠绘剰璁惧锛屾挱鏀炬潯鐩存帴鏄剧ず鍙︿竴鍙版鍦ㄦ斁鐨勯偅棣栵紙灏侀潰/姝屽悕/姝屾墜 + 杩涘害瀹炴椂杩介殢锛夈€備腑閿?*鐭寜锛濋仴鎺у闈?*鎾斁/鏆傚仠锛屼笂涓€棣?涓嬩竴棣栥€佹嫋杩涘害銆佹嫋闊抽噺鍏ㄩ儴浣滅敤鍦?*鍦ㄦ斁鐨勯偅鍙?*涓娿€?/ The player bar mirrors the other device and becomes its remote.
+- **鎵嬪娍涓叉祦锛堟墜鏈猴級**锛氭妸鎾斁鏉?*寰€涓婃嫋**鈥斺€旀潯瀛愮缉鎴愪竴棰楀皬鍥㈣窡鎵嬨€佹暣灞忚儗鏅硦鎺夈€佽澶囧彉鎴愰〉闈腑澶殑**鐞冮樀**锛堝湪鏀剧殑閭ｅ彴鏄矇鍦堢悆 + 杩滅闊抽噺鏉★級锛涙墜鎸囦涪鍒板摢棰楃悆灏变覆鍒板摢鍙般€?*寰€涓嬫媺**锛濆洖鍒版湰鏈烘挱鏀俱€傝澶囦笉鍦ㄥ垪琛ㄩ噷灏卞彇娑堬紝鏉″瓙褰掍綅銆?/ Drag the bar up to grab a device out of the orb field; drag down to bring playback home.
+- **妗岄潰绔?*锛氭挱鏀炬潯涓婄殑**璁惧鍥炬爣**鎵撳紑璁惧鍒楄〃锛堢偣涓€琛屽嵆鍒囨崲锛夛紱闀挎寜鍦ㄦ闈笉缁戙€?/ Desktop keeps an explicit device list.
+- **涓叉祦鎬佺偣姝岋紳瀵归潰鎹㈡瓕**锛氭墜鏈哄綋閬ユ帶鏃剁偣姝岋紙鍚?*鏈敹钘忕殑璇曞惉**銆佷富椤垫帹鑽愩€佹渶杩戞挱鏀撅級锛屽０闊冲湪鐢佃剳閭ｈ竟鍝嶏紝鎵嬫満鑷繁涓嶅嚭澹扳€斺€斾笉浼氫袱澶翠竴璧锋斁銆?/ Tapping a song while mirroring hands the queue to the active device.
+- **璇︽儏椤?姝岃瘝椤佃窡鐫€杩滅璧?*锛氶暅鍍忔€佽繘姝屾洸璇︽儏椤电湅鍒扮殑鏄?*杩滅姝ｅ湪鏀剧殑閭ｉ**锛堟瓕璇嶃€佽繘搴︺€佹挱鏀鹃敭銆佷笂涓嬫洸鍏ㄩ儴閬ユ帶瀵归潰锛夛紝涓嶅啀鏄┖鐧芥垨涓婁竴棣栥€?/ Song detail follows the remote track.
+- **绮夎壊鍏夋檿 = 涓叉祦鏍囪瘑**锛氶暅鍍忔€佹挱鏀炬潯璧颁竴鍦堟部杈规父璧扮殑绮夎壊鍏夌偣锛涙瓕鎵嬩綅鍥炲綊**姝屾墜鍚?*锛堣澶囧悕鍙斁鍦?hover 閲岋級锛岀偣姝屾墜锛濊烦杩滅閭ｉ鐨?UP 涓婚〉銆?/ A pink rim-light marks mirror mode; the artist slot shows the artist again.
+- **涓叉祦闆舵彁绀?*锛氬垏鎹㈣澶囩殑鎴愬姛涓庤繘搴?*鍏ㄩ儴涓嶅脊鑳跺泭**鈥斺€旂粨鏋滃彧鐢辨挱鏀炬潯锛堥暅鍍?+ 绮夊厜锛変綋鐜帮紱鍙湁澶辫触鎵嶅嚭澹帮紙璁惧鏈搷搴?/ 鎷夸笉鍒伴槦鍒?/ 鎺ョ澶辫触 / 娴忚鍣ㄦ嫤浜嗚嚜鍔ㄦ挱鏀撅級銆?/ No toasts for successful streaming actions.
 
-### 其它 / Other
+### 鍏跺畠 / Other
 
-- 手机底部导航的「设备」整页已删除（Tab＝3 + 搜索圆钮），跨端入口全部收进播放条手势/图标；播放条与底栏严格等长。
-- 手机端歌曲详情页的歌手点击判定范围收回到**文字本身**（390px 下约 97px），不再整行可点。
-- 修掉「在途旧快照把刚接管的设备打回暂停」（点了串流却不出声）与「串流回来后再点另一首＝两首一起放」。
-- Android 侧内嵌后端修掉 pydantic v1 不兼容（v1.3.0 的 CI 里 android job 挂在这里）。
+- 鎵嬫満搴曢儴瀵艰埅鐨勩€岃澶囥€嶆暣椤靛凡鍒犻櫎锛圱ab锛? + 鎼滅储鍦嗛挳锛夛紝璺ㄧ鍏ュ彛鍏ㄩ儴鏀惰繘鎾斁鏉℃墜鍔?鍥炬爣锛涙挱鏀炬潯涓庡簳鏍忎弗鏍肩瓑闀裤€?
+- 鎵嬫満绔瓕鏇茶鎯呴〉鐨勬瓕鎵嬬偣鍑诲垽瀹氳寖鍥存敹鍥炲埌**鏂囧瓧鏈韩**锛?90px 涓嬬害 97px锛夛紝涓嶅啀鏁磋鍙偣銆?
+- 淇帀銆屽湪閫旀棫蹇収鎶婂垰鎺ョ鐨勮澶囨墦鍥炴殏鍋溿€嶏紙鐐逛簡涓叉祦鍗翠笉鍑哄０锛変笌銆屼覆娴佸洖鏉ュ悗鍐嶇偣鍙︿竴棣栵紳涓ら涓€璧锋斁銆嶃€?
+- Android 渚у唴宓屽悗绔慨鎺?pydantic v1 涓嶅吋瀹癸紙v1.3.0 鐨?CI 閲?android job 鎸傚湪杩欓噷锛夈€?
 
-> 已知问题（已记录、本期不修）：PC 播放条歌名 ≤15 字符时两侧磨砂遮罩仍会吃掉首尾（台账 #28）。
+> 宸茬煡闂锛堝凡璁板綍銆佹湰鏈熶笉淇級锛歅C 鎾斁鏉℃瓕鍚?鈮?5 瀛楃鏃朵袱渚х（鐮傞伄缃╀粛浼氬悆鎺夐灏撅紙鍙拌处 #28锛夈€?
 
-### 安装 / Installers
+### 瀹夎 / Installers
 
 - macOS: `BiliMusic-2.0.0-mac-arm64.dmg` / `BiliMusic-2.0.0-mac-x64.dmg`
 - Windows: `BiliMusic-2.0.0-win-x64.exe`
 - Android: `BiliMusic-2.0.0-android.apk` (arm64-v8a / x86_64)
 - `SHA256SUMS.txt` for verification
 
-> 数据目录沿用旧版本；跨端会话为进程内状态，后端重启即重建（客户端会自动重新注册设备）。自动连接要求两端在**同一局域网**且登录**同一个 B 站账号**。 / Data directories are reused. Sessions live in memory and rebuild themselves after a restart.
+> 鏁版嵁鐩綍娌跨敤鏃х増鏈紱璺ㄧ浼氳瘽涓鸿繘绋嬪唴鐘舵€侊紝鍚庣閲嶅惎鍗抽噸寤猴紙瀹㈡埛绔細鑷姩閲嶆柊娉ㄥ唽璁惧锛夈€傝嚜鍔ㄨ繛鎺ヨ姹備袱绔湪**鍚屼竴灞€鍩熺綉**涓旂櫥褰?*鍚屼竴涓?B 绔欒处鍙?*銆?/ Data directories are reused. Sessions live in memory and rebuild themselves after a restart.
+

@@ -12,14 +12,14 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=296">
+  <link rel="stylesheet" href="/static/style.css?v=299">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=3" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=123" defer></script>
+  <script src="/static/app.js?v=125" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=130" defer></script>
+  <script src="/static/v3.js?v=135" defer></script>
   <script src="/static/session-sync.js?v=23" defer></script>
   <script src="/static/back-stack.js?v=10" defer></script>
 </head>
@@ -64,6 +64,8 @@
     <symbol id="i-tab-lib-fill" viewBox="0 0 24 24"><path fill="currentColor" d="M20 3L9 5v10.2A3.5 3.5 0 1 0 11 18V8.8l7-1.3v6.7A3.5 3.5 0 1 0 20 17V3z"/></symbol>
     <symbol id="i-tab-user-out" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M5 20a7 7 0 0 1 14 0"/></symbol>
     <symbol id="i-tab-user-fill" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 10c4.4 0 8 2.2 8 5v2H4v-2c0-2.8 3.6-5 8-5z"/></symbol>
+    <symbol id="i-tab-recap-out" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" d="M8 15.5v-3M12 15.5v-7M16 15.5v-5"/></symbol>
+    <symbol id="i-tab-recap-fill" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M7.5 4h9A4 4 0 0 1 20.5 8v8a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm.5 7.6a.9.9 0 0 1 .9.9v3a.9.9 0 1 1-1.8 0v-3a.9.9 0 0 1 .9-.9zm4-4a.9.9 0 0 1 .9.9v7a.9.9 0 1 1-1.8 0v-7a.9.9 0 0 1 .9-.9zm4 2a.9.9 0 0 1 .9.9v5a.9.9 0 1 1-1.8 0v-5a.9.9 0 0 1 .9-.9z"/></symbol>
   </defs>
 </svg>
 
@@ -110,19 +112,34 @@
         <div class="ap-sub">{{ "已连接 Bilibili" if logged_in else "点击登录 B 站账号" }}</div>
       </div>
     </div>
+    {% if not logged_in %}
+    <button type="button" class="ap-item" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); openLogin();" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+      <span>登录 B 站账号</span>
+    </button>
+    {% endif %}
     <button type="button" class="ap-item" onclick="cycleTheme()" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2"/></svg>
       <span id="m-pop-theme-label">外观 · 自动</span>
     </button>
+    {% include "partials/crossfade_setting.html" %}
     {% if logged_in %}
     <button type="button" class="ap-item" onclick="syncNow(); if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop();" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lib-sync"/></svg>
       <span>同步 B 站收藏夹</span>
     </button>
+    <button type="button" class="ap-item" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); document.getElementById('btn-export').click();" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M12 3l-4.5 4.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+      <span>导出歌单链接</span>
+    </button>
     {% endif %}
-    <button type="button" class="ap-item" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); if (window.mTab) mTab('account');" role="menuitem">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
-      <span>账号与设置</span>
+    <button type="button" class="ap-item hidden" id="acct-battery" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); requestBatteryWhitelist();" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
+      <span>防卡顿 · 加入电池白名单</span>
+    </button>
+    <button type="button" class="ap-item" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); clearListenCache();" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>
+      <span id="acct-cache-label" class="cache-label">听歌缓存</span>
     </button>
     {% if logged_in %}
     <div class="up-sep"></div>
@@ -141,7 +158,7 @@
       <button class="side-item on" type="button" id="navHome" data-nav="home" onclick="navGo(this)" aria-current="page"><svg aria-hidden="true"><use href="#i-side-home"/></svg>首页</button>
       <button class="side-item" type="button" data-nav="recommend" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-side-discover"/></svg>推荐</button>
       <button class="side-item" type="button" data-nav="up" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-user"/></svg>UP 主</button>
-      <button class="side-item" type="button" data-nav="stats" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-history"/></svg>播放历史</button>
+      <button class="side-item" type="button" data-nav="stats" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-history"/></svg>回顾</button>
     </nav>
     <nav class="side-pls" id="playlists-bar" aria-label="资料库与歌单"
          hx-get="/partials/playlists" hx-trigger="load, playlistsChanged from:body" hx-swap="innerHTML">
@@ -374,10 +391,10 @@
           <svg class="ico-fill" aria-hidden="true"><use href="#i-tab-lib-fill"/></svg>
           <span>资料库</span>
         </button>
-        <button type="button" class="m-tab" data-mtab="account" onclick="mTab('account',this)">
-          <svg class="ico-out" aria-hidden="true"><use href="#i-tab-user-out"/></svg>
-          <svg class="ico-fill" aria-hidden="true"><use href="#i-tab-user-fill"/></svg>
-          <span>账号</span>
+        <button type="button" class="m-tab" data-mtab="recap" onclick="mTab('recap',this)">
+          <svg class="ico-out" aria-hidden="true"><use href="#i-tab-recap-out"/></svg>
+          <svg class="ico-fill" aria-hidden="true"><use href="#i-tab-recap-fill"/></svg>
+          <span>回顾</span>
         </button>
       </div>
       <button type="button" class="m-nav-orb-hit" id="m-nav-exit" onclick="exitMobileSearch(event)" title="展开导航 / 退出搜索" aria-label="展开导航 / 退出搜索">

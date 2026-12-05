@@ -17,10 +17,7 @@ import android.webkit.JsResult;
 import android.webkit.JsPromptResult;
 import android.webkit.JavascriptInterface;
 import android.widget.EditText;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.content.Intent;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 import java.io.File;
@@ -34,7 +31,6 @@ public class MainActivity extends Activity {
     private String origin;
     /** #26 当前页面实际加载的 origin：内嵌后端或局域网发现的电脑后端（导航放行/登录跳转都认它）。 */
     private volatile String pageOrigin;
-    private TextView statusText;
     private int insTop, insBottom, insLeft, insRight;
     private static WebView activeWeb;
     /** #25 反向分享：系统分享面板送来的文本，等页面就绪后再喂给前端。 */
@@ -57,29 +53,10 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         pendingShare = shareTextOf(getIntent());  // #25：冷启动就是「分享到 BiliMusic」的情况
-        // 启动页：全屏铺 loading_mobile.png 插画 + 底部细字状态行（失败信息也显示在这里）
-        float dp = getResources().getDisplayMetrics().density;
-        android.widget.FrameLayout splash = new android.widget.FrameLayout(this);
-        splash.setBackgroundColor(0xFFFFFFFF);
-        ImageView art = new ImageView(this);
-        art.setImageResource(R.drawable.loading_mobile);
-        art.setScaleType(ImageView.ScaleType.FIT_CENTER); // 等比缩放整图，不裁切
-        splash.addView(art, new android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-        statusText = new TextView(this);
-        statusText.setText("正在启动…");
-        statusText.setTextSize(12.5f);
-        statusText.setTextColor(0xFF6B6B78);
-        statusText.setGravity(android.view.Gravity.CENTER);
-        android.widget.FrameLayout.LayoutParams stLp = new android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
-        stLp.gravity = android.view.Gravity.BOTTOM;
-        stLp.bottomMargin = (int) (36 * dp);
-        stLp.leftMargin = stLp.rightMargin = (int) (24 * dp);
-        splash.addView(statusText, stLp);
-        setContentView(splash);
+        // 砍掉开屏页：直接进入 WebView 容器（纯底色防白闪），后端就绪后直接加载页面
+        initWebView();
+        setContentView(web);
+        activeWeb = web; // 供通知按钮回控页面播放器（#3 第一段）
         setupEdgeToEdge();
         new Thread(() -> {
             try {
@@ -107,13 +84,21 @@ public class MainActivity extends Activity {
                 if (!ready) throw new Exception("Local backend startup timed out");
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
-                        showPlayer();
+                        enterPlayer();
                         startServerWatch();   // #29：连着电脑端时探活，断了自动回落本机
                     }
                 });
             } catch (Exception error) {
                 android.util.Log.e("BiliMusic", "Startup failed", error);
-                runOnUiThread(() -> { if (!isFinishing()) statusText.setText("启动失败 / Startup failed\n" + error.getMessage()); });
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("启动失败")
+                            .setMessage(error.getMessage())
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show();
+                    }
+                });
             }
         }, "backend-start").start();
     }
@@ -400,8 +385,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showPlayer() {
+    private void initWebView() {
         web = new WebView(this);
+        web.setBackgroundColor(isSystemDark() ? 0xFF111215 : 0xFFFFFFFF);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -485,16 +471,14 @@ public class MainActivity extends Activity {
         }
         // debug 构建开放 WebView 远程调试（验收手册的 chrome://inspect 依赖此项）
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
-        setContentView(web);
-        activeWeb = web; // 供通知按钮回控页面播放器（#3 第一段）
+    }
+
+    private void enterPlayer() {
         // Android 13+ 通知需要运行时权限：首次进入请求一次
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7101);
         }
-        // 后端就绪：WebView 200ms 淡入，替代硬切（#9）
-        web.setAlpha(0f);
-        web.animate().alpha(1f).setDuration(200).start();
         // #26：上次连过且仍在线的电脑后端直接回连，否则手机内嵌
         web.loadUrl(pageOrigin != null ? pageOrigin : origin);
     }

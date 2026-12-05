@@ -218,6 +218,10 @@ def playlists_partial(request: Request, mode: str = ""):
         return templates.TemplateResponse(
             request, "partials/playlist_rack.html", {"cards": cards[1:]}
         )
+    if mode == "library":
+        return templates.TemplateResponse(
+            request, "partials/library_playlists.html", {"cards": cards[1:]}
+        )
     return templates.TemplateResponse(
         request, "partials/playlists.html", {"cards": cards}
     )
@@ -228,11 +232,12 @@ async def web_playlist_create(request: Request, name: str = Form(default="")):
     gate = _login_redirect(request)
     if gate:
         return gate
+    target_name = (name or "").strip() or playlists.next_untitled_name()
     try:
-        await playlists.create(name, request.state.bili)
+        created = await playlists.create(target_name, request.state.bili)
     except (ValueError, BiliApiError) as exc:
         return PlainTextResponse(str(exc), status_code=400)
-    return PlainTextResponse("ok")
+    return PlainTextResponse(created.name)
 
 
 @router.post("/web/playlists/rename", response_class=PlainTextResponse)
@@ -738,7 +743,9 @@ async def stats_view_partial(request: Request):
     def lib_cover(bvid: str, cid: int) -> str:
         return covers.get(f"{bvid}:{cid}", covers.get(f"{bvid}:0", ""))
 
-    rows = list(data["top"]) + [r for g in data["recent"] for r in g["items"]]
+    rows = list(data["top"]) + list(data.get("top_artists", [])) + [
+        r for g in data["recent"] for r in g["items"]
+    ]
     missing: set[str] = set()
     for item in rows:
         if not item["bvid"]:
@@ -767,7 +774,12 @@ async def stats_view_partial(request: Request):
     for item in rows:
         if not item["cover"] and item["bvid"]:
             item["cover"] = fetched.get(item["bvid"], "")
-    return templates.TemplateResponse(request, "partials/history_view.html", {"s": data})
+    user = await _user_ctx(request)
+    return templates.TemplateResponse(
+        request,
+        "partials/history_view.html",
+        {"s": data, "user": user, "logged_in": bool(request.state.cookies.logged_in)},
+    )
 
 
 @router.get("/partials/albums", response_class=HTMLResponse)

@@ -1,18 +1,169 @@
 <div class="hv">
+  <header class="m-recap-head">
+    <h1 class="m-hero-title">回顾</h1>
+    <button type="button" class="m-avatar-btn m-avatar-trigger" aria-label="系统设置与账号" aria-expanded="false">
+      {% if user is defined and user.face %}
+      <img src="{{ user.face }}" alt="{{ user.uname or '账号' }}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+      {% endif %}
+      <span class="m-avatar-fb">{% if user is defined and user.uname and user.uname != '已登录' %}{{ user.uname[:1] }}{% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{% endif %}</span>
+    </button>
+  </header>
+
   {% if s.total.plays == 0 %}
-  <div class="hv-empty">还没有听歌记录。<br>播放满 30 秒（或听完整首）就会记一笔，这里会长出你的收听历史。</div>
+  <div class="hv-empty">还没有听歌记录。<br>播放满 30 秒（或听完整首）就会记一笔，这里会长出你的收听回顾、粉色活跃图和月度关键词。</div>
   {% else %}
 
   <div class="hv-hero">
     <div class="lb">累计收听</div>
     <div class="hv-num">{% if s.total.minutes >= 60 %}{{ s.total.minutes // 60 }}<i>小时</i>{% endif %}{{ s.total.minutes % 60 }}<i>分</i></div>
-    <div class="hv-sub">{{ s.total.plays }} 次播放 · {{ s.total.songs }} 首不同的歌</div>
+    <div class="hv-sub">{{ s.total.plays }} 次播放 · {{ s.total.songs }} 首歌曲{% if s.total.artists %} · {{ s.total.artists }} 位 UP 主{% endif %}{% if s.heatmap.active_days %} · 活跃 {{ s.heatmap.active_days }} 天{% endif %}</div>
   </div>
 
+  <!-- 粉色 GitHub 风格日听歌活跃图 -->
+  <section class="hv-card-box hv-hm-box">
+    <div class="hv-box-head">
+      <div>
+        <h3>听歌活跃度</h3>
+        <p class="hv-box-sub">近一年每日收听强度 · 活跃 {{ s.heatmap.active_days }} 天{% if s.heatmap.streak %} · 已连续 {{ s.heatmap.streak }} 天{% endif %}</p>
+      </div>
+    </div>
+    <div class="hm-wrap">
+      <div class="hm-days" aria-hidden="true">
+        <span></span><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span>
+      </div>
+      <div class="hm-scroll" data-hm-scroll>
+        <div class="hm-months" style="--hm-cols:{{ s.heatmap.weeks|length }}" aria-hidden="true">
+          {% for m in s.heatmap.months %}
+          <span class="hm-month" style="--c:{{ m.col }}">{{ m.label }}</span>
+          {% endfor %}
+        </div>
+        <div class="hm-grid" role="grid" aria-label="每日听歌活跃度热力图">
+          {% for wk in s.heatmap.weeks %}
+          <div class="hm-week" role="row">
+            {% for d in wk %}
+            {% if d.future %}
+            <span class="hm-cell hm-future" aria-hidden="true"></span>
+            {% else %}
+            <button type="button" class="hm-cell hm-lv{{ d.level }}"
+                    data-hm-tip="{{ d.label }} · {{ d.plays }} 次播放 · {{ d.minutes }} 分钟"
+                    aria-label="{{ d.label }}：{{ d.plays }} 次播放，{{ d.minutes }} 分钟"
+                    title="{{ d.label }} · {{ d.plays }} 次 · {{ d.minutes }} 分钟"></button>
+            {% endif %}
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="hm-foot">
+      <span class="hm-readout" data-hm-readout>{% if s.heatmap.best_day %}最高一天 {{ s.heatmap.best_day.date }} · {{ s.heatmap.best_day.plays }} 次 · {{ s.heatmap.best_day.minutes }} 分钟{% else %}点击或滑动方格查看每日收听详情{% endif %}</span>
+      <span class="hm-legend" aria-hidden="true">
+        <em>少</em>
+        <i class="hm-cell hm-lv0"></i>
+        <i class="hm-cell hm-lv1"></i>
+        <i class="hm-cell hm-lv2"></i>
+        <i class="hm-cell hm-lv3"></i>
+        <i class="hm-cell hm-lv4"></i>
+        <em>多</em>
+      </span>
+    </div>
+  </section>
+
+  <!-- 最喜欢的风格 & 每月听歌关键词分析 -->
+  {% if s.styles or s.monthly_keywords %}
+  <div class="hv-insights-grid">
+    {% if s.styles %}
+    <section class="hv-card-box">
+      <div class="hv-box-head">
+        <div>
+          <h3>最喜欢的风格</h3>
+          <p class="hv-box-sub">主听偏爱：<b class="hv-accent">{{ s.styles[0].name }}</b></p>
+        </div>
+      </div>
+      <div class="hv-style-list">
+        {% for st in s.styles %}
+        <div class="hv-style-row">
+          <div class="hv-style-top">
+            <span class="hv-style-name">{{ st.name }}</span>
+            <span class="hv-style-meta">{{ st.plays }} 次 · {{ st.pct }}%</span>
+          </div>
+          <div class="hv-style-track"><i style="width:{{ st.pct }}%"></i></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if s.monthly_keywords %}
+    <section class="hv-card-box hv-mk-box">
+      <div class="hv-box-head">
+        <div>
+          <h3>每月听歌关键词</h3>
+          <p class="hv-box-sub">基于播放曲目与流派自动提炼</p>
+        </div>
+      </div>
+      <div class="mk-tabs" role="tablist" aria-label="选择月份">
+        {% for mk in s.monthly_keywords %}
+        <button type="button" class="mk-tab{% if loop.first %} on{% endif %}"
+                data-mk-idx="{{ loop.index0 }}" role="tab"
+                aria-selected="{{ 'true' if loop.first else 'false' }}">{{ mk.short_label }}</button>
+        {% endfor %}
+      </div>
+      {% for mk in s.monthly_keywords %}
+      <div class="mk-panel" data-mk-panel="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
+        <div class="mk-meta">
+          <span>{{ mk.label }}</span>
+          <span>{{ mk.plays }} 次播放 · {{ mk.minutes }} 分钟</span>
+          {% if mk.top_style %}<span class="mk-style-pill">{{ mk.top_style }}</span>{% endif %}
+        </div>
+        <div class="mk-tags">
+          {% for kw in mk.keywords %}
+          <span class="mk-tag{% if loop.first %} hot{% endif %}">{{ kw.word }}<em>×{{ kw.count }}</em></span>
+          {% endfor %}
+        </div>
+        {% if mk.top_artist or mk.top_song %}
+        <div class="mk-foot">
+          {% if mk.top_artist %}<span>最爱 UP：<b>{{ mk.top_artist }}</b></span>{% endif %}
+          {% if mk.top_song %}<span>单曲循环：<b>{{ mk.top_song }}</b></span>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- 最喜欢的 UP 主 -->
+  {% if s.top_artists %}
+  <section class="hv-sec">
+    <div class="hv-sec-head">
+      <h3>最喜欢的 UP 主</h3>
+    </div>
+    <ol class="hv-up-rack">
+      {% for a in s.top_artists %}
+      <li class="hv-up-card" {% if a.bvid %}onclick="openUp('{{ a.bvid }}')"{% endif %} title="查看 {{ a.artist }} 的作品">
+        <span class="up-cov">
+          {% if a.cover %}
+          <img src="{{ a.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+          {% else %}
+          <span class="up-fb" aria-hidden="true">{{ a.artist[:1] }}</span>
+          {% endif %}
+          <span class="rank" aria-hidden="true">{{ loop.index }}</span>
+        </span>
+        <span class="t1">{{ a.artist }}</span>
+        <span class="t2">{{ a.plays }} 次 · {{ a.songs }} 首</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  <!-- 听得最多的歌 -->
   {% if s.top %}
   <section class="hv-sec">
     <div class="hv-sec-head">
-      <h3>最常听</h3>
+      <h3>听得最多的歌</h3>
       <button class="hv-playall" type="button" onclick="hvPlayAll(this)" title="按榜单顺序连播">▶ 播放全部</button>
     </div>
     <ol class="hv-rack">
@@ -34,9 +185,10 @@
   </section>
   {% endif %}
 
+  <!-- 最近播放流水 -->
   {% if s.recent %}
   <section class="hv-sec">
-    <div class="hv-sec-head"><h3>最近播放</h3></div>
+    <div class="hv-sec-head"><h3>播放历史</h3></div>
     {% for g in s.recent %}
     <div class="hv-day">
       <div class="hv-day-label">{{ g.label }}</div>

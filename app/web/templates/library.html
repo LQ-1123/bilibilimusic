@@ -8,7 +8,7 @@
 
   <header class="m-home-head">
     <h1 class="m-hero-title">主页</h1>
-    <button type="button" class="m-avatar-btn" id="m-avatar-btn" aria-label="账号与外观设置" aria-expanded="false">
+    <button type="button" class="m-avatar-btn m-avatar-trigger" id="m-avatar-btn" aria-label="系统设置与账号" aria-expanded="false">
       {% if user is defined and user.face %}
       <img src="{{ user.face }}" alt="{{ user.uname or '账号' }}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
       {% endif %}
@@ -97,6 +97,17 @@
       <svg class="mlib-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
     </button>
   </nav>
+
+  <section class="mlib-pls-sec">
+    <div class="mlib-sec-head">
+      <h2 class="mlib-sec-title">播放列表</h2>
+      <button type="button" class="mlib-sec-more" onclick="openLibSection('playlists')">查看全部</button>
+    </div>
+    <div id="mlib-home-pls"
+         hx-get="/partials/playlists?mode=library"
+         hx-trigger="load, playlistsChanged from:body, refreshSongs from:body"
+         hx-swap="innerHTML"></div>
+  </section>
 
   <section class="mlib-recent-sec">
     <h2 class="mlib-sec-title">最近添加</h2>
@@ -220,41 +231,9 @@
   <div id="sr-body"></div>
 </section>
 
-<!-- 播放历史（v2.3 重设计）：桌面侧边栏独立视图——累计时长 + 最常听歌单 + 最近流水（手机端仍走账号页卡片；窄屏隐藏） -->
+<!-- 播放历史（v2.3 重设计）：桌面侧边栏独立视图与移动端「回顾」Tab 共用 -->
 <section class="view" id="view-stats">
   <div class="sv-host" hx-get="/partials/stats-view" hx-trigger="load, bm-stats from:body" hx-swap="innerHTML"></div>
-</section>
-
-<section class="view" id="view-account">
-  <div class="acct-card">
-    {% if user.face %}
-    <img class="ava" src="{{ user.face }}" alt="" referrerpolicy="no-referrer">
-    {% else %}
-    <div class="ava">♪</div>
-    {% endif %}
-    <div style="min-width:0">
-      <div class="n">{{ user.uname }}</div>
-      <div class="s">已登录</div>
-    </div>
-  </div>
-  <!-- #42：行尾的解释性小字一律去掉（像半成品）；状态类信息交给界面本身表达 -->
-  <!-- v2.3：手机端不再展示听歌统计卡（统计集中在电脑端「播放历史」页） -->
-  <div class="acct-rows">
-    {% if not logged_in %}
-    <button class="acct-row" type="button" onclick="openLogin()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>登录 B 站账号</span></button>
-    {% else %}
-    <button class="acct-row" type="button" onclick="syncNow()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lib-sync"/></svg><span>同步 B 站收藏夹</span></button>
-    <button class="acct-row" type="button" onclick="document.getElementById('btn-export').click()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M12 3l-4.5 4.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>导出歌单链接</span></button>
-    {% endif %}
-    <button class="acct-row" type="button" onclick="cycleTheme()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2"/></svg><span id="acct-theme-label">外观 · 自动</span></button>
-    {% include "partials/crossfade_setting.html" %}
-    <button class="acct-row hidden" type="button" id="acct-battery" onclick="requestBatteryWhitelist()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>防卡顿 · 加入电池白名单</span></button>
-    <button class="acct-row" type="button" onclick="clearListenCache()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg><span id="acct-cache-label" class="cache-label">听歌缓存</span></button>
-    {% if logged_in %}
-    <!-- #41：手机端账号页补上「退出登录」（原来只在桌面侧栏的用户弹层里） -->
-    <button class="acct-row danger" type="button" onclick="logoutNow()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>退出登录</span></button>
-    {% endif %}
-  </div>
 </section>
 
 <form class="collect-box" hidden hx-post="/web/import" hx-target="#task-list" hx-swap="innerHTML">

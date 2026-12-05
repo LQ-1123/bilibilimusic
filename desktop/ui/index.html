@@ -1,17 +1,20 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><title>BiliMusic</title>
-<!-- 启动页：全屏铺 loading_pc.png 插画 + 底部细字状态行；原生窗框自带圆角 -->
 <style>
   html,body{margin:0;height:100%;overflow:hidden}
   body{
-    background:#ffffff url("loading_pc.png") center center / contain no-repeat;
-    color:#6b6b78;
-    font:600 13px -apple-system,"SF Pro Display","PingFang SC",system-ui,sans-serif;
+    background:#ffffff;
+    color:#686a76;
+    font:500 12.5px -apple-system,"SF Pro Display","PingFang SC",system-ui,sans-serif;
     user-select:none;
   }
+  @media (prefers-color-scheme: dark){
+    body{background:#111215;color:#9a9da9}
+  }
   p{position:fixed;left:0;right:0;bottom:26px;margin:0;text-align:center;
-    font-size:12.5px;font-weight:500;white-space:pre-wrap;padding:0 24px}
+    white-space:pre-wrap;padding:0 24px}
+  p:empty{display:none}
 </style>
 <body>
-  <p id="status">正在启动 / Starting...</p>
+  <p id="status"></p>
 </body></html>

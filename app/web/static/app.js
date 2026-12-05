@@ -973,6 +973,7 @@
       })
       .catch(function () {});
   }
+  window.__refreshCacheRow = refreshCacheRow;
   refreshCacheRow();
   setInterval(function () {
     if (document.hidden) return;
@@ -981,7 +982,9 @@
   }, 30000);
   document.addEventListener("click", function (e) {
     var tab = e.target.closest && e.target.closest(".m-tab");
-    if (tab && tab.dataset && tab.dataset.mtab === "account") setTimeout(refreshStatsUI, 300);
+    if (tab && tab.dataset && (tab.dataset.mtab === "recap" || tab.dataset.mtab === "history")) {
+      setTimeout(refreshStatsUI, 300);
+    }
   });
   // 播放历史页（最常听/最近播放）点歌：优先在当前队列里找同一首（队列不动），
   // 曲库/队列里没有就走实时流试听（推荐/搜索同一套路），绝不展开改队列。
@@ -2162,16 +2165,20 @@
     return false;
   }
 
+  var creatingPlaylist = false;
   window.createPlaylist = async function () {
-    var name = window.__promptModal
-      ? await window.__promptModal("新建歌单", { placeholder: "歌单名" })
-      : prompt("歌单名：");
-    if (!name || !name.trim()) return;
-    var resp = await webFormPost("/web/playlists/create", new URLSearchParams({ name: name.trim() }));
-    if (await formFailed(resp, "创建失败")) return;
-    window.__toast && window.__toast("歌单已创建 · B 站收藏夹已同步");
-    htmx.trigger(document.body, "playlistsChanged");
-    htmx.ajax("GET", "/partials/playlists", { target: "#playlists-bar", swap: "innerHTML" });
+    if (creatingPlaylist) return;
+    creatingPlaylist = true;
+    try {
+      var resp = await webFormPost("/web/playlists/create", new URLSearchParams());
+      if (await formFailed(resp, "创建失败")) return;
+      var createdName = "新建播放列表";
+      try { createdName = (await resp.text()).trim() || createdName; } catch (e) {}
+      window.__toast && window.__toast("已创建「" + createdName + "」· B 站收藏夹已同步");
+      htmx.trigger(document.body, "playlistsChanged");
+    } finally {
+      creatingPlaylist = false;
+    }
   };
 
   window.renamePlaylist = async function (id, oldName) {
