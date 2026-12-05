@@ -1,0 +1,16 @@
+{# 歌手 / UP 主圆形卡：点开复用 UP 主面板，展示曲库作品 + B 站搜索拼的曲目 #}
+{% for a in artists %}
+<button class="am-artist" type="button" data-name="{{ a.name }}"
+        onclick="openArtist(this.dataset.name)"
+        title="{{ a.name }} · 曲库 {{ a.count }} 首">
+  <span class="am-face">
+    {% if a.face %}
+    <img src="{{ a.face }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+    {% else %}
+    <span class="am-initial">{{ a.name[:1] }}</span>
+    {% endif %}
+  </span>
+  <span class="am-anm">{{ a.name }}</span>
+  <span class="am-acount">{{ a.count }} 首</span>
+</button>
+{% endfor %}

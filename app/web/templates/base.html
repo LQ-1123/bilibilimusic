@@ -12,15 +12,15 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=299">
+  <link rel="stylesheet" href="/static/style.css?v=308">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=3" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=125" defer></script>
+  <script src="/static/app.js?v=130" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=135" defer></script>
-  <script src="/static/session-sync.js?v=23" defer></script>
+  <script src="/static/v3.js?v=141" defer></script>
+  <script src="/static/session-sync.js?v=24" defer></script>
   <script src="/static/back-stack.js?v=10" defer></script>
 </head>
 <body {% block bodyclass %}{% endblock %} data-auth="{{ '1' if logged_in else '0' }}" data-mid="{{ mid or '' }}">
@@ -41,16 +41,23 @@
     <symbol id="i-devices" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M13 4H5a2.5 2.5 0 0 0-2.5 2.5v8A2.5 2.5 0 0 0 5 17h3.5"/><rect x="13.5" y="7.5" width="8" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></g></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></symbol>
-    <symbol id="a-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M11.6 12 20 6.2v11.6zM2.8 12l8.4-5.8v11.6z"/></symbol>
-    <symbol id="a-next" viewBox="0 0 24 24"><path fill="currentColor" d="M12.4 12 4 17.8V6.2zM21.2 12l-8.4 5.8V6.2z"/></symbol>
-  <symbol id="a-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7.5 4.8c0-1 1.1-1.6 2-1.1l11 6.4c.9.5.9 1.8 0 2.3l-11 6.4c-.9.5-2-.1-2-1.1z"/></symbol>
-  <!-- #27 串流到本设备：AirPlay 风（描边矩形 + 底部三角），与相邻字形同视觉重量 -->
-  <symbol id="a-stream" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M9 18.1H6.1a2 2 0 0 1-2-2V7.6a2 2 0 0 1 2-2h11.8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H15"/><path fill="currentColor" d="M12 12.4 8.5 18.1h7z"/></symbol>
-    <symbol id="a-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6.5 4h3.6c.6 0 1 .4 1 1v14c0 .6-.4 1-1 1H6.5c-.6 0-1-.4-1-1V5c0-.6.4-1 1-1zm7.4 0h3.6c.6 0 1 .4 1 1v14c0 .6-.4 1-1 1h-3.6c-.6 0-1-.4-1-1V5c0-.6.4-1 1-1z"/></symbol>
+    <symbol id="a-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M11.1 11.16c-.64.38-.64 1.3 0 1.68l7.9 4.74c.66.4 1.5-.08 1.5-.84V7.26c0-.76-.84-1.24-1.5-.84l-7.9 4.74zm-8.2 0c-.64.38-.64 1.3 0 1.68l7.9 4.74c.66.4 1.5-.08 1.5-.84V7.26c0-.76-.84-1.24-1.5-.84l-7.9 4.74z"/></symbol>
+    <symbol id="a-next" viewBox="0 0 24 24"><path fill="currentColor" d="M12.9 11.16c.64.38.64 1.3 0 1.68l-7.9 4.74c-.66.4-1.5-.08-1.5-.84V7.26c0-.76.84-1.24 1.5-.84l7.9 4.74zm8.2 0c.64.38.64 1.3 0 1.68l-7.9 4.74c-.66.4-1.5-.08-1.5-.84V7.26c0-.76.84-1.24 1.5-.84l7.9 4.74z"/></symbol>
+    <symbol id="a-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7.2 5.4c0-1.15 1.25-1.86 2.24-1.26l10.6 6.6c.92.57.92 1.95 0 2.52l-10.6 6.6c-.99.6-2.24-.11-2.24-1.26V5.4z"/></symbol>
+    <!-- #27 串流到本设备：AirPlay 风（描边矩形 + 底部三角），与相邻字形同视觉重量 -->
+    <symbol id="a-stream" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M9 18.1H6.1a2 2 0 0 1-2-2V7.6a2 2 0 0 1 2-2h11.8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H15"/><path fill="currentColor" d="M12 12.4 8.5 18.1h7z"/></symbol>
+    <symbol id="a-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.4" height="15" rx="2" fill="currentColor"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="2" fill="currentColor"/></symbol>
     <symbol id="i-queue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M4 12h10M4 18h7"/></g><path fill="currentColor" d="M17 11.5l5 3.2c.6.4.6 1.4 0 1.8l-5 3.2c-.7.4-1.5-.1-1.5-.9v-6.4c0-.8.8-1.3 1.5-.9z"/></symbol>
-    <symbol id="i-rep" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 12V9.5A3.5 3.5 0 016.5 6H21"/><path d="M7 22l-4-4 4-4"/><path d="M21 12v2.5a3.5 3.5 0 01-3.5 3.5H3"/></g></symbol>
-    <symbol id="i-shuf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></g></symbol>
+    <symbol id="i-rep" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 3.2 20.5 6l-3 2.8"/><path d="M3.5 11.5V9.5A3.5 3.5 0 0 1 7 6h13.5"/><path d="M6.5 20.8 3.5 18l3-2.8"/><path d="M20.5 12.5v2A3.5 3.5 0 0 1 17 18H3.5"/></g></symbol>
+    <symbol id="i-shuf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.2c2.8 0 4.3 2.5 5.8 5s3 5 5.8 5H21"/><path d="M18 4l3 3-3 3"/><path d="M3 17h3.2c2.1 0 3.4-1.4 4.6-3.2M13.2 10.2C14.4 8.4 15.7 7 17.8 7H21"/><path d="M18 14l3 3-3 3"/></g></symbol>
+    <symbol id="i-infinity" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M18.2 8.2a3.8 3.8 0 0 1 0 7.6c-2.6 0-4.6-2.5-6.2-3.8-1.6-1.3-3.6-3.8-6.2-3.8a3.8 3.8 0 0 0 0 7.6c2.6 0 4.6-2.5 6.2-3.8 1.6-1.3 3.6-3.8 6.2-3.8z"/></symbol>
+    <symbol id="i-star-out" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" d="M12 3.3l2.65 5.37 5.93.86-4.29 4.18 1.01 5.91L12 16.83l-5.3 2.79 1.01-5.91-4.29-4.18 5.93-.86z"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45L2.6 9.45l6.5-.95z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="18" cy="12" r="1.75"/></g></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+    <symbol id="i-lyrics-out" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" d="M6.5 4h11A3.5 3.5 0 0 1 21 7.5v8a3.5 3.5 0 0 1-3.5 3.5h-5.8L7.2 21.8c-.6.4-1.4 0-1.4-.7V19A3.5 3.5 0 0 1 3 15.5v-8A3.5 3.5 0 0 1 6.5 4z"/><path fill="currentColor" d="M8.5 9.2a1.4 1.4 0 1 1 2.7.6c0 1.4-.9 2.7-2.2 3.3l-.5-.9c.8-.4 1.2-1 1.3-1.7a1.3 1.3 0 0 1-1.3-1.3zm4.8 0a1.4 1.4 0 1 1 2.7.6c0 1.4-.9 2.7-2.2 3.3l-.5-.9c.8-.4 1.2-1 1.3-1.7a1.3 1.3 0 0 1-1.3-1.3z"/></symbol>
+    <symbol id="i-lyrics-fill" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M6.5 4h11A3.5 3.5 0 0 1 21 7.5v8a3.5 3.5 0 0 1-3.5 3.5h-5.8L7.2 21.8c-.6.4-1.4 0-1.4-.7V19A3.5 3.5 0 0 1 3 15.5v-8A3.5 3.5 0 0 1 6.5 4zm2 5.2a1.4 1.4 0 1 1 2.7.6c0 1.4-.9 2.7-2.2 3.3l-.5-.9c.8-.4 1.2-1 1.3-1.7a1.3 1.3 0 0 1-1.3-1.3zm4.8 0a1.4 1.4 0 1 1 2.7.6c0 1.4-.9 2.7-2.2 3.3l-.5-.9c.8-.4 1.2-1 1.3-1.7a1.3 1.3 0 0 1-1.3-1.3z"/></symbol>
+    <symbol id="i-queue-list" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="4.5" cy="6.5" r="1.65"/><circle cx="4.5" cy="12" r="1.65"/><circle cx="4.5" cy="17.5" r="1.65"/><rect x="8.5" y="5.3" width="11.5" height="2.4" rx="1.2"/><rect x="8.5" y="10.8" width="11.5" height="2.4" rx="1.2"/><rect x="8.5" y="16.3" width="11.5" height="2.4" rx="1.2"/></g></symbol>
     <symbol id="i-lib-pl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6.5h11M4 11.5h7M4 16.5h6M16.5 16.5V7l4-1"/></g><circle cx="14.5" cy="17.2" r="2.2" fill="currentColor"/></symbol>
     <symbol id="i-lib-album" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.5 3.5h9M5.5 6.5h13"/><rect x="4" y="9.5" width="16" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
     <symbol id="i-lib-song" viewBox="0 0 24 24"><path fill="currentColor" d="M13 4v10.2A3.3 3.3 0 1 0 15 17V8.2l5-1.2V4z"/></symbol>
@@ -260,7 +267,7 @@
       <input id="ly-vol" type="range" min="0" max="100" value="100" aria-label="音量">
     </div>
     <div class="l-left">
-      <button id="btn-lyrics-close" type="button" title="收起歌词">✕</button>
+      <button id="btn-lyrics-close" type="button" title="收起播放页" aria-label="收起播放页"><svg aria-hidden="true"><use href="#i-chev-down"/></svg></button>
       <img id="lyrics-cover" alt="" referrerpolicy="no-referrer">
       <div class="l-songrow">
         <div class="l-song">
@@ -269,8 +276,8 @@
           <small id="lyrics-source" hidden></small>
         </div>
         <div class="ly-morerow">
-          <button id="ly-star" type="button" title="收藏到我的曲库（同步 B 站收藏夹）">★</button>
-          <button id="ly-more" type="button" title="更多操作">···</button>
+          <button id="ly-star" type="button" title="收藏到我的曲库（同步 B 站收藏夹）" aria-label="收藏" aria-pressed="false"><svg class="st-out" aria-hidden="true"><use href="#i-star-out"/></svg><svg class="st-fill" aria-hidden="true"><use href="#i-star"/></svg></button>
+          <button id="ly-more" type="button" title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button>
         </div>
       </div>
     </div>
@@ -284,8 +291,8 @@
           <b id="ly-title-big">—</b>
           <span id="ly-artist-big"></span>
         </div>
-        <button id="ly-star-big" type="button" title="收藏到我的曲库（同步 B 站收藏夹）" aria-label="收藏">★</button>
-        <button id="ly-more-big" type="button" title="更多操作" aria-label="更多操作">···</button>
+        <button id="ly-star-big" type="button" title="收藏到我的曲库（同步 B 站收藏夹）" aria-label="收藏" aria-pressed="false"><svg class="st-out" aria-hidden="true"><use href="#i-star-out"/></svg><svg class="st-fill" aria-hidden="true"><use href="#i-star"/></svg></button>
+        <button id="ly-more-big" type="button" title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button>
       </div>
     </div>
     <div id="lyrics-scroll"></div>
@@ -311,8 +318,8 @@
       <!-- 底行只剩手机需要的两颗（歌词气泡 / 播放列表）：手机端播放条收起了操作键，
            队列只能从这里进；桌面端整行不显示。 -->
       <div class="ly-foot">
-        <button id="ly-bubble" type="button" title="歌词"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-7l-5 3v-3a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM7 8h4v4l-2 3H7l2-3H7Zm6 0h4v4l-2 3h-2l2-3h-2Z"/></svg></button>
-        <button id="ly-queue" type="button" title="播放列表" aria-label="播放列表"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><g fill="currentColor"><circle cx="3" cy="5" r="1.5"/><circle cx="3" cy="12" r="1.5"/><circle cx="3" cy="19" r="1.5"/></g></svg></button>
+        <button id="ly-bubble" type="button" title="歌词" aria-label="歌词"><svg class="ly-b-out" aria-hidden="true"><use href="#i-lyrics-out"/></svg><svg class="ly-b-fill" aria-hidden="true"><use href="#i-lyrics-fill"/></svg></button>
+        <button id="ly-queue" type="button" title="播放列表" aria-label="播放列表"><svg aria-hidden="true"><use href="#i-queue-list"/></svg></button>
       </div>
     </div>
   </div>

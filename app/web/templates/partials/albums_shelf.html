@@ -1,0 +1,38 @@
+{# 主页「专辑与合集」：B 站推流发现的多 P 合集（不是曲库内容）。
+   卡内前 3 首点一下就播（带 cid，多 P 才不会永远放第一集）；
+   点封面/标题 → 收藏为合集并进详情（复用 .sr-coll 那条链路）。#}
+{% for a in albums %}
+<article class="am-album" title="{{ a.title }}">
+  <div class="am-head" data-bvid="{{ a.bvid }}"
+       data-album-id="{{ a.album_id or '' }}" data-album-name="{{ a.title }}">
+    <span class="am-cvr">
+      {% if a.cover %}<img src="{{ a.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    </span>
+    <div class="am-info">
+      <div class="am-line">
+        <b class="am-title">{{ a.title }}</b>
+        <button class="am-play" type="button" onclick="amPlayDisc(event,this)" aria-label="试听第一集">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        </button>
+      </div>
+      <div class="am-meta">{{ a.artist or '未知作者' }} · {{ a.count_text }}</div>
+    </div>
+  </div>
+  <div class="am-tracks">
+    {% for t in a.tracks %}
+    <div class="am-track" data-bvid="{{ a.bvid }}" data-cid="{{ t.cid }}"
+         data-title="{{ t.title }}" data-artist="{{ a.artist or '未知作者' }}"
+         onclick="amPlayPart(this)" title="{{ t.title }}">
+      <span class="im"><img src="{{ a.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+      <span class="tt">
+        <span class="t1">{{ t.title }}</span>
+        <span class="t2">{{ t.duration_text }}</span>
+      </span>
+      <span class="am-no">{{ t.no }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</article>
+{% else %}
+<div class="am-empty">暂时没拉到新的合集，稍后刷新试试</div>
+{% endfor %}

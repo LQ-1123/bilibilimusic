@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BiliMusic · Route 03 克制现代暗房风</title>
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get("theme");
+      if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <style>
+    :root, html[data-theme="dark"] {
+      --canvas: #09090B;
+      --island: #141417;
+      --elevated: #1D1D22;
+      --hover: #26262C;
+      --ink: #F4F4F5;
+      --ink2: #A1A1AA;
+      --ink3: #63636E;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(255, 255, 255, 0.14);
+      --accent: #FB7299;
+      --accent-soft: rgba(251, 114, 153, 0.14);
+      --dock-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      --font: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color-scheme: dark;
+    }
+    html[data-theme="light"] {
+      --canvas: #EDEDF0;
+      --island: #FFFFFF;
+      --elevated: #F5F5F7;
+      --hover: #EAEAEF;
+      --ink: #18181B;
+      --ink2: #63636E;
+      --ink3: #9595A0;
+      --border: rgba(24, 24, 27, 0.08);
+      --border-hi: rgba(24, 24, 27, 0.14);
+      --accent: #E64579;
+      --accent-soft: rgba(230, 69, 121, 0.11);
+      --dock-shadow: 0 8px 26px rgba(24, 24, 27, 0.12);
+      color-scheme: light;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 14px; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+    button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; font-size: inherit; text-align: left; }
+    input { font-family: inherit; border: none; outline: none; background: none; color: inherit; }
+    img { display: block; }
+    [hidden] { display: none !important; }
+    * { scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
+
+    :root { --side: 244px; }
+    .shell { position: fixed; inset: 0; user-select: none; background: var(--canvas); }
+
+    /* Desktop Left Island */
+    .sidebar-island {
+      position: absolute; top: 8px; left: 8px; bottom: 8px; width: calc(var(--side) - 16px); z-index: 50;
+      background: var(--island); border-radius: 12px; border: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 16px 10px; gap: 14px; overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 8px; }
+    .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+    .nav-list { display: flex; flex-direction: column; gap: 3px; }
+    .nav-btn { height: 38px; padding: 0 11px; border-radius: 8px; display: flex; align-items: center; gap: 11px; font-size: 13.5px; font-weight: 500; color: var(--ink2); }
+    .nav-btn:hover { background: var(--elevated); color: var(--ink); }
+    .nav-btn.on { background: var(--elevated); color: var(--ink); font-weight: 600; }
+    .nav-btn.on svg { color: var(--accent); }
+    .nav-btn svg { width: 18px; height: 18px; flex: none; }
+    .side-div { height: 1px; background: var(--border); margin: 2px 8px; }
+    .side-cap { font-size: 11.5px; font-weight: 600; color: var(--ink3); padding: 2px 11px 4px; }
+    .pl-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; }
+    .pl-item:hover { background: var(--elevated); }
+    .pl-sq { width: 34px; height: 34px; border-radius: 6px; flex: none; background: var(--elevated); overflow: hidden; display: grid; place-items: center; color: var(--ink3); font-size: 12px; font-weight: 700; }
+    .pl-sq img { width: 100%; height: 100%; object-fit: cover; }
+    .pl-n { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pl-s { font-size: 11px; color: var(--ink3); margin-top: 1px; }
+
+    /* Main Island */
+    .main-island {
+      position: absolute; top: 8px; right: 8px; bottom: 8px; left: var(--side); z-index: 0;
+      background: var(--island); border-radius: 12px; border: 1px solid var(--border);
+      overflow-y: auto; overflow-x: hidden; padding-bottom: 110px;
+    }
+
+    .top-strip {
+      position: sticky; top: 0; z-index: 20; background: var(--island);
+      padding: 13px 20px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .top-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; }
+    .top-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; margin-right: 4px; white-space: nowrap; flex: none; }
+    .chip { height: 28px; padding: 0 10px; border-radius: 999px; background: var(--elevated); color: var(--ink2); font-size: 11.5px; font-weight: 600; white-space: nowrap; flex: none; }
+    .chip:hover { background: var(--hover); color: var(--ink); }
+    .chip.on { background: var(--ink); color: var(--island); }
+
+    .top-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+    .ico-btn { width: 30px; height: 30px; border-radius: 8px; background: var(--elevated); color: var(--ink2); display: grid; place-items: center; }
+    .ico-btn:hover { background: var(--hover); color: var(--ink); }
+    .ico-btn svg { width: 15px; height: 15px; }
+
+    .content { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 26px; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+    .sec-head h2 { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; }
+    .sec-head span { font-size: 12px; color: var(--ink3); }
+
+    .cov { position: relative; background: var(--elevated); overflow: hidden; }
+    .cov img { width: 100%; height: 100%; object-fit: cover; position: relative; z-index: 1; }
+    .cov-fb { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink3); font-size: 11px; font-weight: 600; }
+
+    .quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 1060px) { .quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .q-tile { height: 56px; border-radius: 8px; background: var(--elevated); display: flex; align-items: center; gap: 10px; padding-right: 10px; overflow: hidden; }
+    .q-tile:hover { background: var(--hover); }
+    .q-cov { width: 56px; height: 56px; flex: none; }
+    .q-meta { min-width: 0; flex: 1; }
+    .q-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .q-cnt { font-size: 11px; color: var(--ink3); margin-top: 2px; }
+    .q-play { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: 0; transition: opacity 0.16s; flex: none; }
+    .q-tile:hover .q-play { opacity: 1; }
+
+    .trk-list { display: flex; flex-direction: column; gap: 2px; }
+    .trk-row { width: 100%; display: grid; grid-template-columns: 24px 44px minmax(0, 1fr) 44px; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 8px; }
+    .trk-row:hover { background: var(--elevated); }
+    .trk-row.active { background: var(--elevated); }
+    .trk-no { font-size: 12.5px; color: var(--ink3); text-align: center; font-variant-numeric: tabular-nums; }
+    .trk-eq { display: none; justify-content: center; align-items: flex-end; gap: 2px; height: 12px; }
+    .trk-eq i { width: 2.5px; background: var(--accent); border-radius: 1px; height: 50%; }
+    .trk-eq i:nth-child(2) { height: 95%; }
+    .trk-eq i:nth-child(3) { height: 68%; }
+    .trk-row.active .trk-no { display: none; }
+    .trk-row.active .trk-eq { display: flex; }
+    .is-playing .trk-row.active .trk-eq i { animation: eqPulse 0.9s infinite ease-in-out; }
+    .is-playing .trk-row.active .trk-eq i:nth-child(2) { animation-delay: 0.2s; }
+    .is-playing .trk-row.active .trk-eq i:nth-child(3) { animation-delay: 0.45s; }
+    @keyframes eqPulse { 0%, 100% { height: 30%; } 50% { height: 100%; } }
+    .trk-cov { width: 44px; height: 44px; border-radius: 6px; flex: none; }
+    .trk-meta { min-width: 0; }
+    .trk-t1 { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trk-row.active .trk-t1 { color: var(--accent); }
+    .trk-t2 { font-size: 12px; color: var(--ink2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trk-dur { font-size: 12px; color: var(--ink3); text-align: right; font-variant-numeric: tabular-nums; }
+
+    .rack { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; }
+    .rack > * { scroll-snap-align: start; }
+    .alb-card { width: 204px; flex: none; }
+    .alb-stack-tab { height: 4px; margin: 0 12px 3px; border-radius: 3px 3px 0 0; background: var(--hover); }
+    .alb-art { width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
+    .alb-t1 { font-size: 13px; font-weight: 600; line-height: 1.38; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .alb-t2 { font-size: 11.5px; color: var(--ink2); margin-top: 3px; }
+
+    .rec-card { width: 196px; flex: none; }
+    .rec-art { width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; }
+    .rec-play-fab { position: absolute; right: 8px; bottom: 8px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; opacity: 0; transform: translateY(4px); transition: opacity 0.16s, transform 0.16s; }
+    .rec-card:hover .rec-play-fab { opacity: 1; transform: translateY(0); }
+    .rec-t1 { font-size: 13px; font-weight: 600; line-height: 1.38; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .rec-t2 { font-size: 11.5px; color: var(--ink2); margin-top: 3px; }
+
+    /* Solid Elevated Player Bar (NO backdrop blur, NO neon marquee) */
+    #player-bar {
+      position: fixed; left: calc(var(--side) + 20px); right: 24px; bottom: 20px; max-width: 820px; margin-inline: auto;
+      z-index: 70; min-height: 58px; border-radius: 12px;
+      background: var(--elevated); border: 1px solid var(--border-hi); box-shadow: var(--dock-shadow);
+      display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; gap: 14px; padding: 7px 14px;
+      touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden;
+      transition: opacity 0.22s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+    #player-bar.mirror { border-color: var(--accent); border-width: 1.5px; }
+    .p-ctl { display: flex; align-items: center; gap: 6px; }
+    .p-ctl button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); }
+    .p-ctl button:hover { background: var(--hover); color: var(--ink); }
+    .p-ctl .big { width: 36px; height: 36px; background: var(--ink); color: var(--island); }
+    .p-ctl .big:hover { background: var(--accent); color: #fff; }
+    .p-ctl button.on { background: var(--accent-soft); color: var(--accent); }
+    .p-ctl svg { width: 17px; height: 17px; }
+
+    .p-meta { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    #player-cover { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; flex: none; background: var(--island); }
+    .p-mtx { min-width: 0; flex: 1; }
+    #player-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .p-sub-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
+    #player-artist { font-size: 11.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mirror-dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+    .mirror-txt { display: none; font-size: 11px; font-weight: 600; color: var(--accent); flex: none; }
+    #player-bar.mirror .mirror-dot, #player-bar.mirror .mirror-txt { display: inline-block; }
+
+    .p-prog { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .p-time { font-size: 10.5px; color: var(--ink3); font-variant-numeric: tabular-nums; flex: none; }
+    .p-rail { flex: 1; height: 4px; border-radius: 999px; background: var(--hover); cursor: pointer; overflow: hidden; }
+    .p-fill { height: 100%; width: 34%; background: var(--accent); }
+    .m-prog-strip { display: none; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--hover); border-radius: 2px; overflow: hidden; }
+    .m-prog-strip > i { display: block; height: 100%; width: 34%; background: var(--accent); }
+
+    .p-acts { display: flex; align-items: center; gap: 6px; }
+    .p-acts button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); }
+    .p-acts button:hover { background: var(--hover); color: var(--ink); }
+    .p-acts svg { width: 16px; height: 16px; }
+    #puck-title { display: none; }
+
+    #player-bar.dragging {
+      width: 60px !important; height: 60px !important; min-height: 0 !important; padding: 0 !important;
+      border-radius: 50% !important; border: 2px solid var(--accent) !important; background: var(--elevated) !important;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.45) !important;
+      transform: translate(var(--drag-x, 0px), var(--drag-y, 0px)) !important;
+      pointer-events: none !important; z-index: 130 !important; transition: none !important; overflow: visible !important;
+      display: block !important;
+    }
+    #player-bar.dragging > *:not(#puck-title) { opacity: 0 !important; }
+    #player-bar.dragging::after { content: ""; position: absolute; inset: 18px; border-radius: 50%; background: var(--accent); }
+    #player-bar.dragging #puck-title {
+      display: block; position: absolute; left: 50%; top: calc(100% + 9px); transform: translateX(-50%);
+      max-width: 66vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal;
+      font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: var(--ink); color: var(--island);
+    }
+    #player-bar.want-local { transform: translateY(var(--drag-down, 8px)); overflow: visible; }
+    #player-bar.want-local::after {
+      content: "松手回到本机播放"; position: absolute; left: 50%; top: -34px; transform: translateX(-50%);
+      white-space: nowrap; font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: var(--accent); color: #fff;
+    }
+
+    #m-dock { display: none; }
+
+    /* Search Browse & Input */
+    #search-browse {
+      position: fixed; inset: 0; z-index: 55; background: var(--island);
+      padding: 18px 14px 168px; overflow-y: auto; opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+    }
+    body.msearch-browse #search-browse { opacity: 1; pointer-events: auto; }
+    .sb-head { margin-bottom: 14px; }
+    .sb-head h1 { font-size: 24px; font-weight: 700; }
+    .sb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .sb-cat { background: var(--elevated); border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .sb-cat-nm { font-size: 14px; font-weight: 700; }
+    .sb-cat-ct { font-size: 11.5px; color: var(--ink2); }
+
+    #m-search-backdrop {
+      position: fixed; inset: 0; z-index: 108;
+      background: rgba(9, 9, 11, 0.52); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    body.msearch-input #m-search-backdrop { opacity: 1; pointer-events: auto; }
+    #m-search-top {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 115; height: 46px; border-radius: 999px;
+      background: var(--elevated); border: 1px solid var(--border-hi); box-shadow: var(--dock-shadow);
+      display: flex; align-items: center; gap: 8px; padding: 0 8px; opacity: 0; pointer-events: none;
+      transition: transform 0.34s cubic-bezier(.22, 1, .36, 1), opacity 0.18s ease;
+    }
+    body.msearch-input #m-search-top { opacity: 1; pointer-events: auto; }
+    #m-search-top button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); flex: none; }
+    #m-search-top input { flex: 1; font-size: 15px; min-width: 0; }
+
+    /* Cross-Device Picker (#dev-pick) */
+    #dev-pick { position: fixed; inset: 0; z-index: 120; }
+    .dp-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.20); }
+    #dev-pick.blur .dp-scrim { background: rgba(0, 0, 0, 0.36); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .dp-panel {
+      position: absolute; left: var(--dp-left, 50%); transform: translateX(-50%); bottom: var(--dp-bottom, 86px);
+      width: min(300px, calc(100vw - 24px)); padding: 12px; border-radius: 12px;
+      background: var(--elevated); border: 1px solid var(--border-hi); box-shadow: var(--dock-shadow);
+    }
+    .dp-head { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 4px 8px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+    .dp-title { font-size: 13px; font-weight: 700; }
+    .dp-hint { font-size: 11px; font-style: normal; color: var(--ink3); }
+    .dp-body { display: flex; flex-direction: column; gap: 4px; }
+    .dp-row { display: flex; align-items: center; gap: 9px; width: 100%; height: 42px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--ink2); }
+    .dp-row:hover { background: var(--hover); color: var(--ink); }
+    .dp-row.cur { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .dp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); flex: none; }
+    .dp-row.cur .dp-dot { background: var(--accent); }
+    .dp-st { margin-left: auto; font-size: 11px; color: var(--ink3); }
+
+    #dev-pick.balls .dp-panel {
+      inset: 0; left: 0; width: auto; transform: none; border: none; background: none; box-shadow: none;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    }
+    #dev-pick.balls .dp-head { display: none; }
+    .dp-balls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 30px; }
+    .dp-ball { display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink); transition: transform 0.14s ease; }
+    .dp-ball .bc {
+      width: 86px; height: 86px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--elevated); border: 1.5px solid var(--border-hi); box-shadow: var(--dock-shadow); color: var(--ink2);
+    }
+    .dp-ball .bc svg { width: 32px; height: 32px; }
+    .dp-ball .bn { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .dp-ball .bs { font-size: 11px; color: rgba(255,255,255,0.75); }
+    .dp-ball.cur .bc { border-color: var(--accent); color: var(--accent); }
+    .dp-ball.hi, .dp-ball:active { transform: scale(1.06); }
+    .dp-ball.hi .bc, .dp-ball:active .bc { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .dp-low { width: min(300px, 82vw); padding-top: 6px; }
+    .dp-volrow { display: flex; align-items: center; gap: 10px; background: var(--elevated); border: 1px solid var(--border-hi); border-radius: 10px; padding: 8px 12px; }
+    .dp-volrow span { font-size: 11.5px; color: var(--ink2); white-space: nowrap; }
+    .dp-volrow input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+    @media (max-width: 900px) {
+      :root { --side: 0px; }
+      body {
+        --nav-pad: 5px; --nav-gap: 10px; --nav-orb: 58px; --nav-h: 58px;
+        --nav-dock-w: min(366px, calc(100vw - 24px));
+        --nav-tabs-w: calc(var(--nav-dock-w) - var(--nav-gap) - var(--nav-orb));
+      }
+      .sidebar-island { display: none; }
+      .main-island { top: 0; right: 0; bottom: 0; left: 0; border-radius: 0; border: none; padding-bottom: 162px; }
+      .top-strip { padding: 11px 12px 9px; gap: 6px; }
+      .top-title { font-size: 16px; margin-right: 2px; }
+      .chip { height: 26px; padding: 0 9px; font-size: 11px; }
+      .q-tile { height: 50px; gap: 8px; padding-right: 8px; }
+      .q-cov { width: 50px; height: 50px; }
+      .q-name { font-size: 12.5px; }
+      .q-play { display: none; }
+      .content { padding: 14px 14px 20px; gap: 22px; }
+      .alb-card { width: 188px; }
+      .rec-card { width: 182px; }
+
+      #player-bar {
+        left: 12px; right: 12px; width: var(--nav-dock-w); max-width: none; min-height: var(--nav-h); bottom: 82px;
+        border-radius: 999px; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 6px 14px 8px;
+      }
+      #player-bar .p-meta { grid-column: 1; grid-row: 1; }
+      #player-bar .p-ctl { grid-column: 2; grid-row: 1; gap: 2px; }
+      #player-bar #btn-prev, #player-bar #btn-device, #player-bar .p-acts, #player-bar .p-prog { display: none; }
+      #player-bar .m-prog-strip { display: block; }
+      #player-bar .p-ctl .big { width: 38px; height: 38px; }
+      #player-bar .p-ctl #btn-next { width: 34px; height: 34px; }
+
+      #m-dock {
+        display: flex; align-items: center; justify-content: center;
+        position: fixed; left: 12px; right: 12px; margin-inline: auto; width: var(--nav-dock-w); bottom: 14px; z-index: 65;
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tabs {
+        flex: none; width: var(--nav-tabs-w); height: var(--nav-h); border-radius: 999px;
+        background: var(--elevated); border: 1px solid var(--border-hi); box-shadow: var(--dock-shadow);
+        display: flex; align-items: center; position: relative; overflow: hidden; padding: var(--nav-pad);
+        transition: width 0.38s cubic-bezier(.22, 1, .36, 1), padding 0.38s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tabs-track {
+        display: flex; align-items: center; flex: none;
+        width: calc(var(--nav-tabs-w) - var(--nav-pad)*2 - 2px);
+        transition: opacity 0.16s ease 0.06s, transform 0.3s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tab {
+        flex: 1 0 0; min-width: 0; height: 46px; border-radius: 999px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        font-size: 10px; font-weight: 600; color: var(--ink2);
+      }
+      .m-tab svg { width: 19px; height: 19px; }
+      .m-tab.on { color: var(--ink); }
+      .m-tab .ico-fill { display: none; }
+      .m-tab.on .ico-out { display: none; }
+      .m-tab.on .ico-fill { display: block; color: var(--accent); }
+
+      .m-nav-orb-hit {
+        position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
+        opacity: 0; transform: scale(0.65); pointer-events: none; transition: opacity 0.16s ease, transform 0.24s ease;
+      }
+      .m-nav-orb-hit svg { width: 20px; height: 20px; }
+
+      .m-orb {
+        width: var(--nav-orb); height: var(--nav-h); margin-left: var(--nav-gap); flex: none;
+        border-radius: 999px; background: var(--elevated); border: 1px solid var(--border-hi); box-shadow: var(--dock-shadow);
+        display: flex; align-items: center; justify-content: flex-start; gap: 0;
+        padding: 0 calc((var(--nav-orb) - 2px - 19px) / 2); overflow: hidden;
+        transition: width 0.38s cubic-bezier(.22, 1, .36, 1), padding 0.38s cubic-bezier(.22, 1, .36, 1), gap 0.24s ease;
+      }
+      .m-orb-ico { width: 19px; height: 19px; flex: none; color: var(--ink); }
+      .m-orb-ph {
+        flex: 1; min-width: 0; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        font-size: 13.5px; color: var(--ink2); pointer-events: none; transition: opacity 0.16s ease, max-width 0.32s ease;
+      }
+
+      body.msearch-browse .m-tabs { width: var(--nav-orb); padding: 0; }
+      body.msearch-browse .m-tabs-track { opacity: 0; transform: scale(0.7); pointer-events: none; transition-delay: 0s; }
+      body.msearch-browse .m-nav-orb-hit { opacity: 1; transform: scale(1); pointer-events: auto; }
+      body.msearch-browse .m-orb { width: var(--nav-tabs-w); padding: 0 14px 0 16px; gap: 10px; border-color: var(--accent); }
+      body.msearch-browse .m-orb-ico { color: var(--accent); }
+      body.msearch-browse .m-orb-ph { max-width: 220px; opacity: 1; }
+
+      body.msearch-input #m-dock, body.msearch-input #player-bar { opacity: 0; transform: translateY(18px); pointer-events: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell" id="shell">
+    <aside class="sidebar-island" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5V6.2l11-2.2v11.5a3 3 0 1 1-2-2.8V7.6l-7 1.4v8.5a3 3 0 1 1-2 0z"/></svg></div>
+        <span class="brand-title">BiliMusic</span>
+      </div>
+      <nav class="nav-list">
+        <button type="button" class="nav-btn on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5L12 3z"/></svg>首页</button>
+        <button type="button" class="nav-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>搜索</button>
+        <button type="button" class="nav-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>UP 主</button>
+        <button type="button" class="nav-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>播放历史</button>
+      </nav>
+      <div class="side-div"></div>
+      <div class="side-cap">资料库与歌单</div>
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <button type="button" class="pl-item"><div class="pl-sq">♪</div><div><div class="pl-n">我的曲库</div><div class="pl-s">1022 首</div></div></button>
+        <button type="button" class="pl-item"><div class="pl-sq"><img src="https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" alt="" referrerpolicy="no-referrer"></div><div><div class="pl-n">每日精选轮换</div><div class="pl-s">12 首</div></div></button>
+        <button type="button" class="pl-item"><div class="pl-sq"><img src="https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg" alt="" referrerpolicy="no-referrer"></div><div><div class="pl-n">R&amp;B / Neo-Soul</div><div class="pl-s">24 首</div></div></button>
+      </div>
+    </aside>
+
+    <main class="main-island">
+      <header class="top-strip">
+        <div class="top-left">
+          <span class="top-title">主页</span>
+          <button type="button" class="chip on">全部</button>
+          <button type="button" class="chip">精选</button>
+          <button type="button" class="chip">R&amp;B</button>
+          <button type="button" class="chip">合集</button>
+        </div>
+        <div class="top-acts">
+          <button type="button" class="ico-btn" id="theme-btn" title="切换深浅色">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="content">
+        <section><div class="sec-head"><h2>推荐歌单</h2><span>快捷直达</span></div><div class="quick-grid" id="quick-grid"></div></section>
+        <section><div class="sec-head"><h2>每日精选</h2><span>每日轮换 · 实时流试听</span></div><div class="trk-list" id="daily-list"></div></section>
+        <section><div class="sec-head"><h2>专辑</h2><span>按分 P 顺序播放</span></div><div class="rack" id="albums-rack"></div></section>
+        <section><div class="sec-head"><h2>最近收藏</h2><span>完整 16:10 封面</span></div><div class="rack" id="recent-rack"></div></section>
+      </div>
+    </main>
+
+    <section id="search-browse" aria-label="浏览分类">
+      <div class="sb-head"><h1>浏览分类</h1></div>
+      <div class="sb-grid" id="sb-grid"></div>
+    </section>
+
+    <div id="m-search-backdrop"></div>
+    <div id="m-search-top">
+      <button type="button" id="m-search-back" aria-label="返回"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+      <input type="search" id="m-search-input" placeholder="搜索曲库 / B 站">
+      <button type="button" id="m-search-clear" aria-label="清空"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <footer id="player-bar">
+      <div class="p-ctl">
+        <button type="button" id="btn-prev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6v12l-9-6 9-6zM8 6v12H5.5V6H8z"/></svg></button>
+        <button type="button" id="btn-toggle" class="big" aria-label="播放/暂停"><svg id="play-ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+        <button type="button" id="btn-next" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12l9-6-9-6zm11 0v12h2.5V6H16z"/></svg></button>
+        <button type="button" id="btn-device" title="连接至设备" aria-label="连接至设备"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="10" rx="2"/><rect x="14" y="10" width="7" height="10" rx="1.5"/></svg></button>
+      </div>
+      <div class="p-meta">
+        <img id="player-cover" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <div class="p-mtx">
+          <div id="player-title">—</div>
+          <div class="p-sub-row"><span class="mirror-dot"></span><span class="mirror-txt" id="mirror-txt">MacBook Pro ·</span><span id="player-artist">—</span></div>
+          <div class="p-prog"><span class="p-time" id="t-cur">1:22</span><div class="p-rail" id="p-rail"><div class="p-fill" id="p-fill"></div></div><span class="p-time" id="t-dur">4:03</span></div>
+        </div>
+      </div>
+      <div class="p-acts">
+        <button type="button" aria-label="收藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.9 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.8 3.1 1.1-6.4-4.6-4.5 6.4-.9z"/></svg></button>
+        <button type="button" aria-label="队列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      </div>
+      <div class="m-prog-strip"><i id="m-prog-fill"></i></div>
+      <em id="puck-title"></em>
+    </footer>
+
+    <div id="m-dock">
+      <div class="m-tabs" id="m-tabs">
+        <div class="m-tabs-track">
+          <button type="button" class="m-tab on" data-mtab="home">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8L3 10v10a1 1 0 0 0 1 1h5.5v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6H20a1 1 0 0 0 1-1V10l-9-7.2z"/></svg>
+            <span>主页</span>
+          </button>
+          <button type="button" class="m-tab" data-mtab="library">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 14V8l6-1.2V13"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 5v4.5a2 2 0 1 0 1.5 1.9V10.3l4-.8v3.1a2 2 0 1 0 1.5 1.9V8l-7 1.4z"/></svg>
+            <span>资料库</span>
+          </button>
+          <button type="button" class="m-tab" data-mtab="history">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.6l3.2 1.9-1 1.7L11 13.7V7h2v5.6z"/></svg>
+            <span>最近播放</span>
+          </button>
+          <button type="button" class="m-tab" data-mtab="account">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 10c4.4 0 8 2.2 8 5v2H4v-2c0-2.8 3.6-5 8-5z"/></svg>
+            <span>账号</span>
+          </button>
+        </div>
+        <button type="button" class="m-nav-orb-hit" id="m-nav-exit" aria-label="退出搜索">
+          <svg id="m-nav-orb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        </button>
+      </div>
+      <div class="m-orb" id="m-orb" role="button" tabindex="0" aria-label="搜索">
+        <svg class="m-orb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+        <span class="m-orb-ph">搜索曲库 / B 站</span>
+      </div>
+    </div>
+
+    <section id="dev-pick" hidden>
+      <div class="dp-scrim" id="dp-scrim"></div>
+      <div class="dp-panel" role="dialog" aria-label="串流到设备">
+        <div class="dp-head"><span class="dp-title">串流到</span><em class="dp-hint">点一台设备即切换</em></div>
+        <div class="dp-body" id="dp-body"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      var PLAYLISTS = [
+        { name: "每日精选", count: "12 首", cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" },
+        { name: "B站热歌榜", count: "42 首", cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg" },
+        { name: "R&B 电台", count: "24 首", cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg" },
+        { name: "Hi-Res 现场", count: "18 首", cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg" }
+      ];
+      var DAILY = [
+        { title: "[SUNOV5.5]丁世光《瘦子》—Jazz Soul", artist: "歌儿Soul", dur: "4:03", sec: 243, cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" },
+        { title: "《反乌托邦Pt.2》【亚细亚旷世奇才/洛天依/乌托邦P】", artist: "亚细亚旷世奇才", dur: "3:01", sec: 181, cover: "https://i1.hdslb.com/bfs/archive/028122a28e0d3e16cd65dd051cccee43b1663d7f.jpg" },
+        { title: "大东北我的家乡（福音版）Kanye Northeast 经典福音现场", artist: "最后的雪豹_", dur: "2:27", sec: 147, cover: "https://i1.hdslb.com/bfs/archive/44cf5f9a4a8e4b8e90a3b7dcfd7aa6211d9a4e5f.jpg" },
+        { title: "【AI 陶喆】《新鸳鸯蝴蝶梦》昨日像那东流水", artist: "寂寞的渲染_", dur: "3:08", sec: 188, cover: "https://i2.hdslb.com/bfs/archive/e9cde4b4bc8c471a47f65a571666fceaee6edd3c.jpg" },
+        { title: "在百万豪装录音棚大声听陶喆《蝴蝶》【Hi-res】", artist: "JLRS-LeoFM", dur: "4:46", sec: 286, cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg" },
+        { title: "《0932》陶喆翻唱最强现场", artist: "啊渠滴渠", dur: "4:20", sec: 260, cover: "https://i2.hdslb.com/bfs/archive/adf09e6277877f782b9dc318fde533bcee15fc80.jpg" }
+      ];
+      var ALBUMS = [
+        { title: "【周杰伦】50首精选合集 / 无损音质 HIFI 华语流行", artist: "超级爱下雨天 · 50 首", cover: "https://i2.hdslb.com/bfs/archive/3acdced5472e3db18d3cf861a8cb414247ebed4d.jpg" },
+        { title: "【B站最高音质·附MV】陶喆 录音室作品 合集", artist: "飞翔的石头s · 134 首", cover: "https://i2.hdslb.com/bfs/archive/27dcdbd28647fad756ed7c43d2d9756a85ee17c1.jpg" },
+        { title: "MC HotDog 热狗 - 贫民百万歌星", artist: "专辑收集 · 16 首", cover: "https://i1.hdslb.com/bfs/archive/f4b06c0d8132d6dcd595a000a2ff8c2e1f60d26b.jpg" },
+        { title: "【张震岳合集】无损音质 60首精选合集 带歌词 分集播放", artist: "无损音乐合集 · 60 首", cover: "https://i2.hdslb.com/bfs/archive/21aecb11e34cae89586a0e0303907f22d8592c5f.png" }
+      ];
+      var RECENT = [
+        { title: "《一半一半》Neo-Soul/R&B改编 | 最好的Rap版本 | 原唱：Top Barry", artist: "Kellen_W", dur: "4:04", sec: 244, cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg" },
+        { title: "《去北极忘记你》R&B版 | 如果Babyface来编会怎样？", artist: "Kellen_W", dur: "3:54", sec: 234, cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg" },
+        { title: "苏州河 R&B/Neo-Soul 改编 | 还原方大同的“最初demo”", artist: "Kellen_W", dur: "3:41", sec: 221, cover: "https://i2.hdslb.com/bfs/archive/a7a1dda791c0224c83a827acae140910287ca8e7.jpg" },
+        { title: "【SUNO V5】跳楼机-黑人福音跳楼版", artist: "阿德托昆博带件衣服", dur: "3:48", sec: 228, cover: "https://i1.hdslb.com/bfs/archive/7994db6c94715755bc63c2169d1c57c8856952a0.jpg" },
+        { title: "多远都要在一起-邓紫棋-黑人福音版", artist: "Scoiattolo", dur: "3:59", sec: 239, cover: "https://i2.hdslb.com/bfs/archive/634b312ff665167f41ecbbe50686f653c2838234.jpg" },
+        { title: "[SUNO V5] 孙燕姿-我不难过-黑人福音版", artist: "阿德托昆博带件衣服", dur: "4:34", sec: 274, cover: "https://i2.hdslb.com/bfs/archive/c0f344a5cc36f5dc63b5cded1c9b5c377de002fd.jpg" }
+      ];
+      var CATS = [
+        { name: "每日精选", count: "12 首" }, { name: "B站热歌榜", count: "42 首" },
+        { name: "R&B / Neo-Soul", count: "24 首" }, { name: "Hi-Res 现场", count: "18 首" },
+        { name: "华语流行", count: "60 首" }, { name: "摇滚现场", count: "31 首" }
+      ];
+      var DEVICES = [
+        { id: "local", name: "本机（浏览器）" },
+        { id: "mac", name: "MacBook Pro" },
+        { id: "ipad", name: "客厅 iPad" }
+      ];
+
+      function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+      function fmtTime(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+
+      document.getElementById("quick-grid").innerHTML = PLAYLISTS.map(function (p) {
+        return '<button type="button" class="q-tile"><div class="cov q-cov"><img src="' + esc(p.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">♪</span></div>' +
+          '<div class="q-meta"><div class="q-name">' + esc(p.name) + '</div><div class="q-cnt">' + esc(p.count) + '</div></div>' +
+          '<span class="q-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg></span></button>';
+      }).join("");
+      document.getElementById("daily-list").innerHTML = DAILY.map(function (t, i) {
+        return '<button type="button" class="trk-row' + (i === 0 ? ' active' : '') + '" data-idx="' + i + '"><span class="trk-no">' + (i + 1) + '</span>' +
+          '<span class="trk-eq" aria-hidden="true"><i></i><i></i><i></i></span><div class="cov trk-cov"><img src="' + esc(t.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">♪</span></div>' +
+          '<div class="trk-meta"><div class="trk-t1">' + esc(t.title) + '</div><div class="trk-t2">' + esc(t.artist) + '</div></div><span class="trk-dur">' + esc(t.dur) + '</span></button>';
+      }).join("");
+      document.getElementById("albums-rack").innerHTML = ALBUMS.map(function (a) {
+        return '<button type="button" class="alb-card"><div class="alb-stack-tab" aria-hidden="true"></div><div class="cov alb-art"><img src="' + esc(a.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">ALBUM</span></div>' +
+          '<div class="alb-t1">' + esc(a.title) + '</div><div class="alb-t2">' + esc(a.artist) + '</div></button>';
+      }).join("");
+      document.getElementById("recent-rack").innerHTML = RECENT.map(function (r, i) {
+        return '<button type="button" class="rec-card" data-recent="' + i + '"><div class="cov rec-art"><img src="' + esc(r.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">♪</span>' +
+          '<span class="rec-play-fab" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></div>' +
+          '<div class="rec-t1">' + esc(r.title) + '</div><div class="rec-t2">' + esc(r.artist) + ' · ' + esc(r.dur) + '</div></button>';
+      }).join("");
+      document.getElementById("sb-grid").innerHTML = CATS.map(function (c) {
+        return '<button type="button" class="sb-cat"><span class="sb-cat-nm">' + esc(c.name) + '</span><span class="sb-cat-ct">' + esc(c.count) + '</span></button>';
+      }).join("");
+
+      var activeIdx = 0, currentTrack = DAILY[0], progress = 0.34, playing = false, timer = null, activeDev = "local", remoteVol = 76;
+
+      function paintProgress() {
+        var pct = Math.round(progress * 100) + "%";
+        document.getElementById("p-fill").style.width = pct;
+        document.getElementById("m-prog-fill").style.width = pct;
+        document.getElementById("t-cur").textContent = fmtTime(currentTrack.sec * progress);
+        document.getElementById("t-dur").textContent = currentTrack.dur;
+      }
+      function loadTrack(track, dailyIdx) {
+        currentTrack = track;
+        document.querySelectorAll("#daily-list .trk-row").forEach(function (r, idx) { r.classList.toggle("active", idx === dailyIdx); });
+        var cov = document.getElementById("player-cover"); cov.style.display = "block"; cov.src = track.cover;
+        document.getElementById("player-title").textContent = track.title;
+        document.getElementById("player-artist").textContent = track.artist;
+        paintProgress();
+      }
+      function setPlaying(next) {
+        playing = next;
+        document.getElementById("shell").classList.toggle("is-playing", playing);
+        document.getElementById("play-ico").innerHTML = playing ? '<path d="M6.5 5h3.8v14H6.5zM13.7 5h3.8v14h-3.8z"/>' : '<path d="M8 5.5v13l11-6.5z"/>';
+        clearInterval(timer);
+        if (playing) {
+          timer = setInterval(function () { progress += 1 / Math.max(30, currentTrack.sec); if (progress >= 1) progress = 0; paintProgress(); }, 1000);
+        }
+      }
+      function setStreamDevice(devId) {
+        activeDev = devId || "local";
+        var isMirror = activeDev !== "local";
+        var dev = DEVICES.find(function (d) { return d.id === activeDev; }) || DEVICES[0];
+        document.getElementById("player-bar").classList.toggle("mirror", isMirror);
+        document.getElementById("mirror-txt").textContent = dev.name + " ·";
+        document.getElementById("btn-device").classList.toggle("on", isMirror);
+      }
+
+      /* 3-State Search Orb */
+      var orb = document.getElementById("m-orb"), navExit = document.getElementById("m-nav-exit"), searchTop = document.getElementById("m-search-top"), searchInput = document.getElementById("m-search-input");
+      function enterSearchInput() {
+        var r = orb.getBoundingClientRect();
+        document.body.classList.add("msearch-input");
+        var topW = window.innerWidth - 24;
+        var dx = (r.left + r.width / 2) - (12 + topW / 2), dy = (r.top + r.height / 2) - 35;
+        searchTop.style.transition = "none";
+        searchTop.style.transform = "translate(" + dx + "px, " + dy + "px) scale(" + (r.width / topW).toFixed(3) + ", 1)";
+        void searchTop.offsetWidth;
+        searchTop.style.transition = ""; searchTop.style.transform = "none";
+        setTimeout(function () { searchInput.focus(); }, 60);
+      }
+      function exitSearchInput() { document.body.classList.remove("msearch-input"); searchInput.blur(); }
+      function exitSearchBrowse() { exitSearchInput(); document.body.classList.remove("msearch-browse"); }
+      orb.addEventListener("click", function (ev) {
+        ev.stopPropagation(); if (window.innerWidth > 900) return;
+        if (!document.body.classList.contains("msearch-browse")) {
+          var s = document.querySelector(".m-tab.on .ico-out");
+          if (s) document.getElementById("m-nav-orb-svg").innerHTML = s.innerHTML;
+          document.body.classList.add("msearch-browse"); return;
+        }
+        if (!document.body.classList.contains("msearch-input")) enterSearchInput();
+      });
+      navExit.addEventListener("click", function (ev) { ev.stopPropagation(); exitSearchBrowse(); });
+      document.getElementById("m-search-back").addEventListener("click", exitSearchInput);
+      document.getElementById("m-search-backdrop").addEventListener("click", exitSearchInput);
+      document.getElementById("m-search-clear").addEventListener("click", function () { searchInput.value = ""; searchInput.focus(); });
+      window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && document.body.classList.contains("msearch-input")) exitSearchInput(); });
+
+      /* Cross-Device Picker + Drag UP/DOWN + Long-Press */
+      var pickEl = document.getElementById("dev-pick"), dpBody = document.getElementById("dp-body"), slidingDev = "";
+      function renderPick(ballMode) {
+        pickEl.classList.toggle("balls", !!ballMode);
+        if (ballMode) {
+          var remotes = DEVICES.filter(function (d) { return d.id !== "local"; });
+          dpBody.innerHTML = '<div class="dp-balls">' + remotes.map(function (d) {
+            var cur = d.id === activeDev;
+            return '<button type="button" class="dp-ball' + (cur ? ' cur' : '') + '" data-dev="' + d.id + '">' +
+              '<span class="bc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="10" rx="2"/><rect x="14" y="10" width="7" height="10" rx="1.5"/></svg></span>' +
+              '<span class="bn">' + esc(d.name) + '</span><span class="bs">' + (cur ? '正在播放' : '空闲') + '</span></button>';
+          }).join("") + '</div>' + (activeDev !== "local" ? '<div class="dp-low"><div class="dp-volrow"><span>远端音量</span><input type="range" id="dp-vol" min="0" max="100" value="' + remoteVol + '"></div></div>' : '');
+        } else {
+          var btn = document.getElementById("btn-device").getBoundingClientRect();
+          pickEl.style.setProperty("--dp-left", Math.round(Math.min(Math.max(btn.left + btn.width / 2, 160), window.innerWidth - 160)) + "px");
+          pickEl.style.setProperty("--dp-bottom", Math.max(82, Math.round(window.innerHeight - btn.top + 12)) + "px");
+          dpBody.innerHTML = DEVICES.map(function (d) {
+            var cur = d.id === activeDev;
+            return '<button type="button" class="dp-row' + (cur ? ' cur' : '') + '" data-dev="' + d.id + '"><span class="dp-dot"></span><span>' + esc(d.name) + '</span><span class="dp-st">' + (cur ? '正在播放' : '空闲') + '</span></button>';
+          }).join("") + (activeDev !== "local" ? '<div class="dp-volrow" style="margin-top:6px"><span>远端音量</span><input type="range" id="dp-vol" min="0" max="100" value="' + remoteVol + '"></div>' : '');
+        }
+        dpBody.querySelectorAll("[data-dev]").forEach(function (el) { el.addEventListener("click", function () { setStreamDevice(el.dataset.dev); closePick(); }); });
+        var dv = document.getElementById("dp-vol"); if (dv) dv.addEventListener("input", function () { remoteVol = Number(dv.value); });
+      }
+      function openPick(ballMode, blurBg) { pickEl.hidden = false; pickEl.classList.toggle("blur", !!blurBg); renderPick(ballMode); }
+      function closePick() { pickEl.hidden = true; pickEl.classList.remove("blur", "balls"); slidingDev = ""; }
+      document.getElementById("dp-scrim").addEventListener("click", closePick);
+      document.getElementById("btn-device").addEventListener("click", function () { openPick(false, false); });
+
+      var bar = document.getElementById("player-bar"), dragStart = null, dragMode = "", homeX = 0, homeY = 0, lpTimer = 0;
+      function highlightBallAt(x, y) {
+        var el = document.elementFromPoint(x, y), ball = el && el.closest ? el.closest(".dp-ball") : null, dev = ball ? ball.dataset.dev : "";
+        if (dev === slidingDev) return;
+        dpBody.querySelectorAll(".dp-ball.hi").forEach(function (b) { b.classList.remove("hi"); });
+        slidingDev = dev; if (ball) ball.classList.add("hi");
+      }
+      function resetBarDrag() {
+        clearTimeout(lpTimer); bar.classList.remove("dragging", "want-local");
+        bar.style.removeProperty("--drag-x"); bar.style.removeProperty("--drag-y"); bar.style.removeProperty("--drag-down");
+        dragStart = null; dragMode = "";
+      }
+      bar.addEventListener("pointerdown", function (ev) {
+        if (window.innerWidth > 900 || (ev.button != null && ev.button !== 0)) return;
+        if (ev.target.closest("#btn-toggle")) { lpTimer = setTimeout(function () { openPick(true, true); }, 420); return; }
+        if (ev.target.closest("button,input")) return;
+        dragStart = { x: ev.clientX, y: ev.clientY }; dragMode = "";
+      });
+      window.addEventListener("pointermove", function (ev) {
+        if (!dragStart) return;
+        var dy = ev.clientY - dragStart.y;
+        if (!dragMode) {
+          if (dy <= -26) {
+            dragMode = "up"; document.getElementById("puck-title").textContent = currentTrack.title;
+            bar.classList.add("dragging");
+            var r = bar.getBoundingClientRect(); homeX = r.left + r.width / 2; homeY = r.top + r.height / 2;
+            openPick(true, true);
+            bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
+            bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
+            highlightBallAt(ev.clientX, ev.clientY);
+          } else if (dy >= 22) {
+            dragMode = "down"; bar.classList.add("want-local"); bar.style.setProperty("--drag-down", "10px");
+          }
+          return;
+        }
+        if (dragMode === "up") {
+          bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
+          bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
+          highlightBallAt(ev.clientX, ev.clientY);
+        } else if (dragMode === "down") {
+          if (dy < 14) { dragMode = ""; bar.classList.remove("want-local"); bar.style.removeProperty("--drag-down"); }
+          else bar.style.setProperty("--drag-down", Math.min(14, Math.round(dy - 22) + 8) + "px");
+        }
+      });
+      window.addEventListener("pointerup", function () {
+        clearTimeout(lpTimer); if (!dragStart) return;
+        var m = dragMode, dev = m === "up" ? slidingDev : "";
+        resetBarDrag();
+        if (m === "up") { if (dev) setStreamDevice(dev); closePick(); }
+        else if (m === "down") setStreamDevice("local");
+      });
+      window.addEventListener("pointercancel", function () { resetBarDrag(); closePick(); });
+
+      document.getElementById("daily-list").addEventListener("click", function (ev) {
+        var row = ev.target.closest(".trk-row"); if (!row) return;
+        activeIdx = Number(row.dataset.idx); progress = 0.08; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true);
+      });
+      document.getElementById("recent-rack").addEventListener("click", function (ev) {
+        var card = ev.target.closest(".rec-card"); if (!card) return;
+        progress = 0.08; loadTrack(RECENT[Number(card.dataset.recent)], -1); setPlaying(true);
+      });
+      document.getElementById("btn-toggle").addEventListener("click", function () { if (pickEl.hidden) setPlaying(!playing); });
+      document.getElementById("btn-next").addEventListener("click", function () { activeIdx = (activeIdx + 1) % DAILY.length; progress = 0; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true); });
+      document.getElementById("btn-prev").addEventListener("click", function () { activeIdx = (activeIdx - 1 + DAILY.length) % DAILY.length; progress = 0; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true); });
+      document.getElementById("p-rail").addEventListener("click", function (ev) {
+        var r = this.getBoundingClientRect(); progress = Math.max(0.02, Math.min(0.99, (ev.clientX - r.left) / r.width)); paintProgress();
+      });
+
+      document.querySelectorAll(".top-left .chip").forEach(function (c) {
+        c.addEventListener("click", function () { document.querySelectorAll(".top-left .chip").forEach(function (x) { x.classList.remove("on"); }); c.classList.add("on"); });
+      });
+      document.querySelectorAll(".m-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () { document.querySelectorAll(".m-tab").forEach(function (t) { t.classList.remove("on"); }); tab.classList.add("on"); });
+      });
+
+      document.getElementById("theme-btn").addEventListener("click", function () {
+        var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        if (window.parent !== window) window.parent.postMessage({ type: "themeChanged", theme: next }, "*");
+      });
+      window.addEventListener("message", function (ev) { if (ev.data && ev.data.type === "setTheme") document.documentElement.dataset.theme = ev.data.theme; });
+
+      loadTrack(DAILY[0], 0);
+    })();
+  </script>
+</body>
+</html>

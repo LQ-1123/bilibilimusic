@@ -484,6 +484,7 @@
     });
     bar.addEventListener("pointerup", function () {
       var m = mode, dev = mode === "up" ? slidingDev : "";
+      if (m === "up" || m === "down") bar.dataset.dragAt = String(Date.now());
       reset();
       if (m === "up") { if (dev) pickTo(dev); else closePick(); }
       else if (m === "down") pickTo(ME);          // 往下拉＝回到本机播放

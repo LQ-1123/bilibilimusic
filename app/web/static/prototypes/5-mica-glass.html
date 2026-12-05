@@ -1,0 +1,1292 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BiliMusic · Route 05 真·云母烟熏玻璃风</title>
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get("theme");
+      if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <style>
+    :root, html[data-theme="light"] {
+      --bg: #FFFFFF;
+      --card-bg: #F6F7F9;
+      --card-hover: #EFEFF4;
+      --glass: rgba(250, 250, 252, 0.78);
+      --glass-strong: rgba(252, 252, 254, 0.88);
+      --glass-hover: rgba(242, 243, 247, 0.94);
+      --ink: #14151A;
+      --ink2: #686A76;
+      --ink3: #9698A6;
+      --hairline: rgba(15, 18, 30, 0.08);
+      --accent: #E84A7F;
+      --accent-soft: rgba(232, 74, 127, 0.10);
+      --tab-active-bg: rgba(15, 18, 30, 0.048);
+      --dock-shadow: 0 8px 28px rgba(15, 18, 30, 0.08), 0 1px 2px rgba(15, 18, 30, 0.04);
+      --font: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color-scheme: light;
+    }
+    html[data-theme="dark"] {
+      --bg: #111215;
+      --card-bg: #1A1B20;
+      --card-hover: #24262E;
+      --glass: rgba(26, 27, 33, 0.78);
+      --glass-strong: rgba(30, 31, 38, 0.88);
+      --glass-hover: rgba(44, 46, 56, 0.90);
+      --ink: #F5F6FA;
+      --ink2: #9A9DA9;
+      --ink3: #666977;
+      --hairline: rgba(255, 255, 255, 0.09);
+      --accent: #FB7299;
+      --accent-soft: rgba(251, 114, 153, 0.14);
+      --tab-active-bg: rgba(255, 255, 255, 0.08);
+      --dock-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+      color-scheme: dark;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+      font-family: var(--font); font-size: 14px;
+      -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+    }
+    button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; font-size: inherit; text-align: left; }
+    input { font-family: inherit; border: none; outline: none; background: none; color: inherit; }
+    input[type="search"]::-webkit-search-cancel-button,
+    input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+    img { display: block; }
+    [hidden] { display: none !important; }
+    * { scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
+
+    :root { --side: 248px; }
+    .app { position: fixed; inset: 0; z-index: 1; user-select: none; background: var(--bg); }
+
+    .sidebar {
+      position: absolute; top: 0; left: 0; bottom: 0; width: var(--side); z-index: 50;
+      background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+      border-right: 1px solid var(--hairline); padding: 20px 12px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft);
+      border: 1px solid var(--hairline); color: var(--accent); display: grid; place-items: center; flex: none;
+    }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+    .side-nav { display: flex; flex-direction: column; gap: 2px; }
+    .side-btn {
+      height: 36px; padding: 0 11px; border-radius: 8px;
+      display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500; color: var(--ink2);
+    }
+    .side-btn:hover { background: var(--card-hover); color: var(--ink); }
+    .side-btn.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .side-btn svg { width: 17px; height: 17px; flex: none; }
+    .side-label { font-size: 11.5px; font-weight: 600; color: var(--ink3); padding: 10px 11px 4px; border-top: 1px solid var(--hairline); }
+    .side-pl {
+      height: 34px; padding: 0 11px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink2);
+    }
+    .side-pl:hover { background: var(--card-hover); color: var(--ink); }
+    .side-pl span:last-child { font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+    .main {
+      position: absolute; inset: 0; z-index: 0; overflow-y: auto; overflow-x: hidden;
+      padding: 0 24px 124px calc(var(--side) + 24px);
+      background: var(--bg);
+    }
+
+    /* Desktop Header */
+    .desk-topbar {
+      position: sticky; top: 0; z-index: 40;
+      margin: 0 -24px; padding: 12px 24px;
+      background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+      border-bottom: 1px solid var(--hairline); display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .desk-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .search-box {
+      flex: 1; max-width: 380px; height: 36px; border-radius: 10px;
+      background: var(--card-bg); border: 1px solid var(--hairline);
+      display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--ink3);
+    }
+    .search-box input { flex: 1; font-size: 13px; min-width: 0; color: var(--ink); }
+
+    /* Mobile Airy Apple-Music-style Header */
+    .m-page-head { display: none; }
+    .m-hero-title { font-size: 32px; font-weight: 700; letter-spacing: -0.6px; line-height: 1.15; color: var(--ink); }
+
+    /* Circular Avatar Trigger + Popover */
+    .avatar-btn {
+      width: 36px; height: 36px; border-radius: 50%; position: relative; overflow: hidden; flex: none;
+      border: 1px solid var(--hairline); background: var(--card-bg);
+      display: grid; place-items: center; padding: 0;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .avatar-btn:hover { border-color: color-mix(in srgb, var(--ink) 20%, transparent); }
+    .avatar-btn:active { transform: scale(0.94); }
+    .avatar-btn img { width: 100%; height: 100%; object-fit: cover; position: relative; z-index: 1; }
+    .avatar-fb { font-size: 13px; font-weight: 700; color: var(--ink2); }
+
+    #avatar-pop {
+      position: fixed; z-index: 90; width: 216px; border-radius: 14px; padding: 6px;
+      background: var(--glass-strong); border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+      -webkit-backdrop-filter: blur(24px) saturate(1.15); backdrop-filter: blur(24px) saturate(1.15);
+    }
+    .ap-prof {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px;
+      border-bottom: 1px solid var(--hairline); margin-bottom: 4px;
+    }
+    .ap-mini-av {
+      width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex: none;
+      border: 1px solid var(--hairline); background: var(--card-bg); display: grid; place-items: center;
+    }
+    .ap-mini-av img { width: 100%; height: 100%; object-fit: cover; }
+    .ap-name { font-size: 13.5px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ap-sub { font-size: 11px; color: var(--ink2); margin-top: 1px; }
+    .ap-item {
+      width: 100%; height: 38px; padding: 0 10px; border-radius: 9px;
+      display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 500; color: var(--ink);
+    }
+    .ap-item:hover { background: var(--card-hover); }
+    .ap-item svg { width: 16px; height: 16px; color: var(--ink2); flex: none; }
+    .ap-item .ap-state { margin-left: auto; font-size: 11px; color: var(--accent); font-weight: 600; }
+
+    /* Progressive Viewport Edge Blurs */
+    .edge-blur-top { display: none; }
+    .edge-blur-bottom {
+      position: fixed; left: var(--side); right: 0; bottom: 0; height: 96px; z-index: 42; pointer-events: none;
+    }
+    .edge-blur-bottom::before,
+    .edge-blur-top::before { content: ""; position: absolute; inset: 0; }
+    .edge-blur-bottom::after,
+    .edge-blur-top::after { content: ""; position: absolute; inset: 0; }
+    .edge-blur-bottom::before {
+      -webkit-backdrop-filter: blur(16px) saturate(1.12); backdrop-filter: blur(16px) saturate(1.12);
+      -webkit-mask-image: linear-gradient(to top, #000 0%, #000 46%, rgba(0,0,0,0.55) 74%, transparent 100%);
+      mask-image: linear-gradient(to top, #000 0%, #000 46%, rgba(0,0,0,0.55) 74%, transparent 100%);
+    }
+    .edge-blur-bottom::after {
+      background: linear-gradient(
+        to top,
+        var(--bg) 0%,
+        color-mix(in srgb, var(--bg) 84%, transparent) 38%,
+        color-mix(in srgb, var(--bg) 38%, transparent) 70%,
+        transparent 100%
+      );
+    }
+
+    /* Page Sections & Cards */
+    .content { padding-top: 20px; display: flex; flex-direction: column; gap: 26px; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+    .sec-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.25px; color: var(--ink); }
+    .sec-head span { font-size: 12px; color: var(--ink3); }
+
+    .rack { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; }
+    .rack > * { scroll-snap-align: start; }
+    .cov { position: relative; background: var(--card-bg); overflow: hidden; }
+    .cov img { width: 100%; height: 100%; object-fit: cover; position: relative; z-index: 1; }
+    .cov-fb { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink3); font-size: 12px; font-weight: 600; }
+
+    .mix-card {
+      position: relative; width: 268px; aspect-ratio: 4 / 3; flex: none; border-radius: 16px; overflow: hidden;
+      background: #14161D; border: 1px solid var(--hairline); text-align: left;
+    }
+    .mix-card img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0;
+      transition: transform 0.36s cubic-bezier(.22, 1, .36, 1);
+    }
+    .mix-card:hover img { transform: scale(1.03); }
+    .mix-scrim {
+      position: absolute; inset: 0; z-index: 1;
+      background: linear-gradient(180deg, rgba(10, 12, 18, 0.22) 0%, rgba(10, 12, 18, 0.44) 48%, rgba(8, 10, 16, 0.88) 100%);
+    }
+    .mix-badge {
+      position: absolute; top: 10px; right: 10px; z-index: 2; padding: 3px 9px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.44); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.92); font-size: 10.5px; font-weight: 600;
+    }
+    .mix-overlay { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 14px 15px 15px; }
+    .mix-kicker {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.72); margin-bottom: 3px;
+    }
+    .mix-t1 {
+      font-size: 18px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.2px; line-height: 1.2;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .mix-t2 {
+      font-size: 12px; color: rgba(255, 255, 255, 0.78); margin-top: 3px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    /* Horizontally Scrollable Borderless Multi-Column Daily Picks (NO pink slab) */
+    .dc-track {
+      display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 0 4px;
+    }
+    .dcol {
+      flex: none; width: 356px; background: transparent; border: none; border-radius: 0; padding: 0;
+      display: flex; flex-direction: column; scroll-snap-align: start;
+    }
+    .m-row {
+      width: 100%; display: grid; grid-template-columns: 20px 46px minmax(0, 1fr) 42px;
+      align-items: center; gap: 10px; padding: 8px 4px; border-radius: 10px; position: relative;
+      background: transparent; transition: background 0.15s ease;
+    }
+    .m-row + .m-row::before {
+      content: ""; position: absolute; top: 0; left: 60px; right: 4px; height: 1px; background: var(--hairline);
+    }
+    .m-row:hover { background: var(--card-bg); }
+    .m-row.active { background: transparent; }
+    .m-no { font-size: 12px; color: var(--ink3); text-align: center; font-variant-numeric: tabular-nums; }
+    .m-row.active .m-no { color: var(--accent); font-weight: 700; }
+    .m-thumb { width: 46px; height: 46px; border-radius: 8px; border: 1px solid var(--hairline); flex: none; position: relative; }
+    .m-thumb-eq {
+      display: none; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+      background: rgba(12, 13, 18, 0.48); place-items: center;
+    }
+    .m-row.active .m-thumb-eq { display: grid; }
+    .m-thumb-eq span { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 12px; }
+    .m-thumb-eq i {
+      display: block; width: 2.5px; border-radius: 2px; background: #fff;
+      animation: eq-bounce 0.9s ease-in-out infinite alternate;
+    }
+    .m-thumb-eq i:nth-child(1) { height: 6px; animation-delay: 0s; }
+    .m-thumb-eq i:nth-child(2) { height: 12px; animation-delay: 0.22s; }
+    .m-thumb-eq i:nth-child(3) { height: 8px; animation-delay: 0.45s; }
+    @keyframes eq-bounce { 0% { transform: scaleY(0.45); } 100% { transform: scaleY(1); } }
+    .m-meta { min-width: 0; }
+    .m-t1 { font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-row.active .m-t1 { color: var(--ink); font-weight: 700; }
+    .m-t2 { font-size: 11.5px; color: var(--ink2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-dur { font-size: 11.5px; color: var(--ink3); text-align: right; font-variant-numeric: tabular-nums; }
+
+    .alb-card {
+      width: 222px; flex: none; border-radius: 13px; overflow: hidden;
+      background: var(--card-bg); border: 1px solid var(--hairline); transition: background 0.16s ease;
+    }
+    .alb-card:hover { background: var(--card-hover); }
+    .alb-art { width: 100%; aspect-ratio: 16 / 9; }
+    .alb-strip { padding: 9px 12px 11px; background: var(--glass); border-top: 1px solid var(--hairline); }
+    .alb-t1 { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; }
+    .alb-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 5px; font-size: 11px; color: var(--ink2); }
+    .alb-chip { padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 10.5px; }
+
+    .rec-card { width: 192px; flex: none; text-align: left; }
+    .rec-art { width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; border: 1px solid var(--hairline); }
+    .rec-t1 { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.38; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
+    .rec-t2 { font-size: 11.5px; color: var(--ink2); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* True Smoked Mica Floating Player Bar */
+    #player-bar {
+      position: fixed; left: calc(var(--side) + 24px); right: 24px; bottom: 16px; max-width: 820px; margin-inline: auto;
+      z-index: 70; min-height: 58px; border-radius: 999px;
+      background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+      border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+      display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; gap: 14px; padding: 7px 16px;
+      touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden;
+      transition: opacity 0.22s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+    }
+    #player-bar.mirror {
+      border-color: var(--accent); border-width: 1.5px;
+      background: color-mix(in srgb, var(--glass) 90%, var(--accent) 10%);
+    }
+    .p-ctl { display: flex; align-items: center; gap: 6px; }
+    .p-ctl button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); }
+    .p-ctl button:hover { background: var(--glass-hover); color: var(--ink); }
+    .p-ctl .big { width: 36px; height: 36px; background: var(--accent-soft); color: var(--accent); }
+    .p-ctl button.on { background: var(--accent-soft); color: var(--accent); }
+    .p-ctl svg { width: 17px; height: 17px; }
+
+    .p-meta { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    #player-cover { width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--hairline); object-fit: cover; flex: none; }
+    .p-mtx { min-width: 0; flex: 1; }
+    #player-title { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .p-sub-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
+    #player-artist { font-size: 11.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mica-remote-txt { display: none; font-size: 11px; font-weight: 600; color: var(--accent); flex: none; }
+    #player-bar.mirror .mica-remote-txt { display: inline; }
+
+    .p-prog { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .p-time { font-size: 10.5px; color: var(--ink3); font-variant-numeric: tabular-nums; flex: none; }
+    .p-rail { flex: 1; height: 4px; border-radius: 999px; background: var(--hairline); cursor: pointer; overflow: hidden; }
+    .p-fill { height: 100%; width: 34%; background: var(--accent); }
+    .m-prog-strip { display: none; position: absolute; left: 22px; right: 22px; bottom: 0; height: 2px; background: var(--hairline); border-radius: 2px; overflow: hidden; }
+    .m-prog-strip > i { display: block; height: 100%; width: 34%; background: var(--accent); }
+
+    .p-acts { display: flex; align-items: center; gap: 6px; }
+    .p-acts button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); }
+    .p-acts svg { width: 16px; height: 16px; }
+    #puck-title { display: none; }
+
+    #player-bar.dragging {
+      width: 60px !important; height: 60px !important; min-height: 0 !important; padding: 0 !important;
+      border-radius: 50% !important; border: 1.5px solid var(--accent) !important;
+      background: var(--glass) !important; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24) !important;
+      transform: translate(var(--drag-x, 0px), var(--drag-y, 0px)) !important;
+      pointer-events: none !important; z-index: 130 !important; transition: none !important; overflow: visible !important;
+      display: block !important;
+    }
+    #player-bar.dragging > *:not(#puck-title) { opacity: 0 !important; }
+    #player-bar.dragging::after { content: ""; position: absolute; inset: 17px; border-radius: 50%; background: var(--accent); }
+    #player-bar.dragging #puck-title {
+      display: block; position: absolute; left: 50%; top: calc(100% + 9px); transform: translateX(-50%);
+      max-width: 66vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal;
+      font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px;
+      background: var(--glass); border: 1px solid var(--hairline); color: var(--ink);
+      -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    }
+    #player-bar.want-local { transform: translateY(var(--drag-down, 8px)); overflow: visible; }
+    #player-bar.want-local::after {
+      content: "松手回到本机播放"; position: absolute; left: 50%; top: -34px; transform: translateX(-50%);
+      white-space: nowrap; font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px;
+      background: var(--accent); color: #fff;
+    }
+
+    #m-dock { display: none; }
+
+    #search-browse {
+      position: fixed; inset: 0; z-index: 55; background: var(--bg);
+      padding: 46px 16px 176px; overflow-y: auto; opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+    }
+    body.msearch-browse #search-browse { opacity: 1; pointer-events: auto; }
+    .sb-head { margin-bottom: 10px; }
+    .sb-head h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.6px; line-height: 1.15; }
+    .sb-sec-title { font-size: 15px; font-weight: 700; color: var(--ink); margin: 16px 0 10px; letter-spacing: -0.15px; }
+    .sb-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+    .sb-tag {
+      padding: 7px 13px; border-radius: 999px; background: var(--card-bg); border: 1px solid var(--hairline);
+      font-size: 13px; font-weight: 600; color: var(--ink); transition: background 0.15s ease;
+    }
+    .sb-tag:hover { background: var(--card-hover); }
+    .sb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .sb-cat {
+      position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden;
+      background: #14161D; border: 1px solid var(--hairline);
+      display: flex; align-items: flex-end; padding: 11px 12px; text-align: left;
+    }
+    .sb-cat img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; transition: transform 0.3s ease; }
+    .sb-cat:hover img { transform: scale(1.04); }
+    .sb-scrim {
+      position: absolute; inset: 0; z-index: 1;
+      background: linear-gradient(180deg, rgba(10, 12, 18, 0.16) 0%, rgba(8, 10, 16, 0.80) 100%);
+    }
+    .sb-cat-info { position: relative; z-index: 2; min-width: 0; width: 100%; }
+    .sb-cat-nm {
+      display: block; font-size: 14.5px; font-weight: 700; color: #FFFFFF;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.36); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .sb-cat-ct { display: block; font-size: 11px; color: rgba(255, 255, 255, 0.78); margin-top: 2px; }
+
+    #m-search-backdrop {
+      position: fixed; inset: 0; z-index: 108;
+      background: color-mix(in srgb, var(--bg) 68%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    body.msearch-input #m-search-backdrop { opacity: 1; pointer-events: auto; }
+    #m-search-top {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 115; height: 46px; border-radius: 999px;
+      background: var(--glass); border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+      -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+      display: flex; align-items: center; gap: 8px; padding: 0 16px 0 8px; opacity: 0; pointer-events: none;
+      transition: transform 0.34s cubic-bezier(.22, 1, .36, 1), opacity 0.18s ease;
+    }
+    body.msearch-input #m-search-top { opacity: 1; pointer-events: auto; }
+    #m-search-top button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); flex: none; }
+    #m-search-top input { flex: 1; font-size: 15px; min-width: 0; }
+
+    #dev-pick { position: fixed; inset: 0; z-index: 120; }
+    .dp-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.14); }
+    #dev-pick.blur .dp-scrim { background: rgba(0, 0, 0, 0.24); backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15); }
+    .dp-panel {
+      position: absolute; left: var(--dp-left, 50%); transform: translateX(-50%); bottom: var(--dp-bottom, 86px);
+      width: min(300px, calc(100vw - 24px)); padding: 12px; border-radius: 16px;
+      background: var(--glass-strong); border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+      -webkit-backdrop-filter: blur(24px) saturate(1.15); backdrop-filter: blur(24px) saturate(1.15);
+    }
+    .dp-head { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 4px 8px; border-bottom: 1px solid var(--hairline); margin-bottom: 6px; }
+    .dp-title { font-size: 13px; font-weight: 700; }
+    .dp-hint { font-size: 11px; font-style: normal; color: var(--ink3); }
+    .dp-body { display: flex; flex-direction: column; gap: 4px; }
+    .dp-row { display: flex; align-items: center; gap: 9px; width: 100%; height: 42px; padding: 0 10px; border-radius: 10px; font-size: 13px; color: var(--ink2); }
+    .dp-row:hover { background: var(--card-hover); color: var(--ink); }
+    .dp-row.cur { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .dp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); flex: none; }
+    .dp-row.cur .dp-dot { background: var(--accent); }
+    .dp-st { margin-left: auto; font-size: 11px; color: var(--ink3); }
+
+    #dev-pick.balls .dp-panel {
+      inset: 0; left: 0; width: auto; transform: none; border: none; background: none; box-shadow: none;
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    }
+    #dev-pick.balls .dp-head { display: none; }
+    .dp-balls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 30px; }
+    .dp-ball { display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink); transition: transform 0.14s ease; }
+    .dp-ball .bc {
+      width: 86px; height: 86px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--glass); border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+      -webkit-backdrop-filter: blur(20px) saturate(1.15); backdrop-filter: blur(20px) saturate(1.15); color: var(--ink2);
+    }
+    .dp-ball .bc svg { width: 32px; height: 32px; }
+    .dp-ball .bn { font-size: 13.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,0.4); }
+    .dp-ball .bs { font-size: 11px; color: rgba(255,255,255,0.8); }
+    .dp-ball.cur .bc { border-color: var(--accent); color: var(--accent); }
+    .dp-ball.hi, .dp-ball:active { transform: scale(1.06); }
+    .dp-ball.hi .bc, .dp-ball:active .bc { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .dp-low { width: min(300px, 82vw); padding-top: 6px; }
+    .dp-volrow { display: flex; align-items: center; gap: 10px; background: var(--glass); border: 1px solid var(--hairline); border-radius: 10px; padding: 8px 12px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+    .dp-volrow span { font-size: 11.5px; color: var(--ink2); white-space: nowrap; }
+    .dp-volrow input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+    @media (max-width: 900px) {
+      :root { --side: 0px; }
+      body {
+        --nav-pad: 5px; --nav-gap: 10px; --nav-compact-gap: 8px; --nav-orb: 58px; --nav-h: 58px;
+        --nav-dock-w: min(366px, calc(100vw - 24px));
+        --nav-tabs-w: calc(var(--nav-dock-w) - var(--nav-gap) - var(--nav-orb));
+      }
+      .sidebar, .desk-topbar { display: none; }
+      .m-page-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 46px 0 4px;
+      }
+      .main { padding: 0 16px 184px; }
+      .content { padding-top: 12px; gap: 24px; }
+      .rack { margin: 0 -16px; padding: 0 16px 4px; scroll-padding-left: 16px; }
+      .dc-track { margin: 0 -16px; padding: 2px 16px 4px; scroll-padding-left: 16px; }
+      .dcol { width: calc(100vw - 48px); max-width: 342px; }
+      .mix-card { width: 244px; aspect-ratio: 5 / 4; }
+      .alb-card { width: 200px; }
+      .rec-card { width: 176px; }
+
+      .edge-blur-top {
+        display: block; position: fixed; top: 0; left: 0; right: 0; height: 44px;
+        z-index: 42; pointer-events: none; transition: height 0.22s ease;
+      }
+      .edge-blur-top.scrolled { height: 58px; }
+      .edge-blur-top::before {
+        -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 34%, rgba(0,0,0,0.45) 68%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 34%, rgba(0,0,0,0.45) 68%, transparent 100%);
+      }
+      .edge-blur-top::after {
+        background: linear-gradient(
+          to bottom,
+          var(--bg) 0%,
+          color-mix(in srgb, var(--bg) 78%, transparent) 40%,
+          color-mix(in srgb, var(--bg) 24%, transparent) 74%,
+          transparent 100%
+        );
+      }
+
+      .edge-blur-bottom { left: 0; right: 0; height: 168px; transition: height 0.36s cubic-bezier(.22, 1, .36, 1); }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) .edge-blur-bottom { height: 104px; }
+
+      #player-bar {
+        left: 12px; right: 12px; width: var(--nav-dock-w); max-width: none; min-height: var(--nav-h); bottom: 82px;
+        grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 6px 14px 8px;
+        transition:
+          bottom 0.36s cubic-bezier(.22, 1, .36, 1),
+          width 0.36s cubic-bezier(.22, 1, .36, 1),
+          padding 0.36s cubic-bezier(.22, 1, .36, 1),
+          opacity 0.22s ease,
+          border-color 0.2s ease,
+          background 0.2s ease,
+          transform 0.2s ease;
+      }
+      #player-bar .p-meta { grid-column: 1; grid-row: 1; }
+      #player-bar .p-ctl { grid-column: 2; grid-row: 1; gap: 2px; }
+      #player-bar #btn-prev, #player-bar #btn-device, #player-bar .p-acts, #player-bar .p-prog { display: none; }
+      #player-bar .m-prog-strip { display: block; transition: left 0.28s ease, right 0.28s ease; }
+      #player-bar #player-cover,
+      #player-bar .p-ctl .big,
+      #player-bar .p-ctl #btn-next { transition: width 0.28s ease, height 0.28s ease; }
+      #player-bar .p-ctl .big { width: 38px; height: 38px; }
+      #player-bar .p-ctl #btn-next { width: 34px; height: 34px; }
+
+      #m-dock {
+        display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+        position: fixed; left: 12px; right: 12px; margin-inline: auto; width: var(--nav-dock-w); bottom: 14px; z-index: 65;
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tabs {
+        pointer-events: auto;
+        flex: none; width: var(--nav-tabs-w); height: var(--nav-h); border-radius: 999px;
+        background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+        border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+        display: flex; align-items: center; position: relative; overflow: hidden; padding: var(--nav-pad);
+        transition: width 0.38s cubic-bezier(.22, 1, .36, 1), padding 0.38s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tabs-track {
+        display: flex; align-items: center; flex: none;
+        width: calc(var(--nav-tabs-w) - var(--nav-pad)*2 - 2px);
+        transition: opacity 0.16s ease 0.06s, transform 0.3s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tab {
+        flex: 1 0 0; min-width: 0; height: 46px; border-radius: 999px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        font-size: 10px; font-weight: 600; color: var(--ink2);
+        transition: background 0.16s ease, color 0.16s ease;
+      }
+      .m-tab svg { width: 19px; height: 19px; }
+      .m-tab.on { background: var(--tab-active-bg); color: var(--accent); }
+      .m-tab .ico-fill { display: none; }
+      .m-tab.on .ico-out { display: none; }
+      .m-tab.on .ico-fill { display: block; }
+
+      .m-nav-orb-hit {
+        position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink);
+        opacity: 0; transform: scale(0.65); pointer-events: none; transition: opacity 0.16s ease, transform 0.24s ease;
+      }
+      .m-nav-orb-hit svg { width: 20px; height: 20px; }
+      .m-nav-orb-hit .orb-ico-out { display: block; color: var(--ink); }
+      .m-nav-orb-hit .orb-ico-fill { display: none; color: var(--accent); }
+
+      .m-orb {
+        pointer-events: auto;
+        width: var(--nav-orb); height: var(--nav-h); flex: none;
+        border-radius: 999px; background: var(--glass);
+        -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+        border: 1px solid var(--hairline); box-shadow: var(--dock-shadow);
+        display: flex; align-items: center; justify-content: flex-start; gap: 0;
+        padding: 0 calc((var(--nav-orb) - 2px - 19px) / 2); overflow: hidden;
+        transition: width 0.38s cubic-bezier(.22, 1, .36, 1), padding 0.38s cubic-bezier(.22, 1, .36, 1), gap 0.24s ease;
+      }
+      .m-orb-ico { width: 19px; height: 19px; flex: none; color: var(--ink); }
+      .m-orb-ph {
+        flex: 1; min-width: 0; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        font-size: 13.5px; color: var(--ink2); pointer-events: none; transition: opacity 0.16s ease, max-width 0.32s ease;
+      }
+
+      /* Scroll-down compact dock: nav shrinks to left orb, player squeezes between left nav orb & right search orb */
+      body.m-compact:not(.msearch-browse) .m-tabs { width: var(--nav-orb); padding: 0; }
+      body.m-compact:not(.msearch-browse) .m-tabs-track { opacity: 0; transform: scale(0.7); pointer-events: none; transition-delay: 0s; }
+      body.m-compact:not(.msearch-browse) .m-nav-orb-hit { opacity: 1; transform: scale(1); pointer-events: auto; }
+      body.m-compact:not(.msearch-browse) .m-nav-orb-hit .orb-ico-out { display: none; }
+      body.m-compact:not(.msearch-browse) .m-nav-orb-hit .orb-ico-fill { display: block; }
+
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar:not(.dragging) {
+        bottom: 14px;
+        width: calc(var(--nav-dock-w) - var(--nav-orb) * 2 - var(--nav-compact-gap) * 2);
+        gap: 6px; padding: 5px 8px 6px 10px;
+      }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar .p-meta { gap: 8px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar #player-cover { width: 34px; height: 34px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar #player-title { font-size: 12.5px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar #player-artist { font-size: 10.5px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar .p-ctl .big { width: 34px; height: 34px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar .p-ctl #btn-next { width: 26px; height: 26px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar .p-ctl #btn-next svg { width: 15px; height: 15px; }
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar .m-prog-strip { left: 18px; right: 18px; }
+
+      body.msearch-browse .m-tabs { width: var(--nav-orb); padding: 0; }
+      body.msearch-browse .m-tabs-track { opacity: 0; transform: scale(0.7); pointer-events: none; transition-delay: 0s; }
+      body.msearch-browse .m-nav-orb-hit { opacity: 1; transform: scale(1); pointer-events: auto; }
+      body.msearch-browse .m-nav-orb-hit .orb-ico-out { display: block; }
+      body.msearch-browse .m-nav-orb-hit .orb-ico-fill { display: none; }
+      body.msearch-browse .m-orb { width: var(--nav-tabs-w); padding: 0 14px 0 16px; gap: 10px; border-color: var(--accent); }
+      body.msearch-browse .m-orb-ico { color: var(--accent); }
+      body.msearch-browse .m-orb-ph { max-width: 220px; opacity: 1; }
+
+      body.msearch-input #m-dock, body.msearch-input #player-bar { opacity: 0; transform: translateY(18px); pointer-events: none; }
+    }
+    @media (max-width: 360px) {
+      body.m-compact:not(.msearch-browse):not(.msearch-input) #player-bar #btn-next { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="侧边栏">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M8.5 3l3.5 3 3.5-3M10 10.5v5l4.5-2.5z"/></svg></div>
+        <span class="brand-name">BiliMusic</span>
+      </div>
+      <nav class="side-nav">
+        <button type="button" class="side-btn on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5L12 3z"/></svg>主页</button>
+        <button type="button" class="side-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/></svg>资料库</button>
+        <button type="button" class="side-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>账号</button>
+      </nav>
+      <div>
+        <div class="side-label">资料库</div>
+        <button type="button" class="side-pl"><span>我的曲库</span><span>1022</span></button>
+        <button type="button" class="side-pl"><span>每日精选轮换</span><span>12</span></button>
+        <button type="button" class="side-pl"><span>R&amp;B / Neo-Soul</span><span>24</span></button>
+        <button type="button" class="side-pl"><span>录音棚 Hi-Res</span><span>18</span></button>
+      </div>
+    </aside>
+
+    <main class="main" id="main-scroll">
+      <header class="desk-topbar">
+        <span class="desk-title">主页</span>
+        <label class="search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+          <input type="search" placeholder="搜索曲库 / B 站音乐">
+        </label>
+        <button type="button" class="avatar-btn" id="desk-avatar-btn" aria-label="账号与外观设置" aria-expanded="false">
+          <img src="https://i2.hdslb.com/bfs/face/2b740beae4349545926076c9e70cc0671c77b852.jpg" alt="凝眸-无限意" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+          <span class="avatar-fb">凝</span>
+        </button>
+      </header>
+
+      <header class="m-page-head">
+        <h1 class="m-hero-title">主页</h1>
+        <button type="button" class="avatar-btn" id="m-avatar-btn" aria-label="账号与外观设置" aria-expanded="false">
+          <img src="https://i2.hdslb.com/bfs/face/2b740beae4349545926076c9e70cc0671c77b852.jpg" alt="凝眸-无限意" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+          <span class="avatar-fb">凝</span>
+        </button>
+      </header>
+
+      <div class="content">
+        <section>
+          <div class="sec-head"><h2>推荐歌单</h2></div>
+          <div class="rack" id="rec-playlists"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>每日精选</h2><span>每日轮换 · 左右滑动</span></div>
+          <div class="dc-track" id="daily-track"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>专辑</h2><span>按分 P 顺序播放</span></div>
+          <div class="rack" id="albums-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>最近收藏</h2></div>
+          <div class="rack" id="recent-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>CityPop 与复古浪潮</h2><span>80s 合成器 · 深夜兜风</span></div>
+          <div class="rack" id="citypop-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>B站热歌榜</h2><span>全站音乐区飙升</span></div>
+          <div class="rack" id="hot-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>R&amp;B / Neo-Soul</h2></div>
+          <div class="rack" id="rnb-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>录音棚 Hi-Res</h2></div>
+          <div class="rack" id="hires-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>传世 Live 万人合唱</h2><span>4K60 经典演唱会</span></div>
+          <div class="rack" id="legend-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>黑人福音与灵魂重制</h2></div>
+          <div class="rack" id="gospel-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h2>怀旧金曲与摇滚现场</h2></div>
+          <div class="rack" id="classic-rack"></div>
+        </section>
+      </div>
+    </main>
+
+    <div class="edge-blur-top" id="edge-blur-top" aria-hidden="true"></div>
+    <div class="edge-blur-bottom" id="edge-blur-bottom" aria-hidden="true"></div>
+
+    <div id="avatar-pop" role="menu" aria-label="账号菜单" hidden>
+      <div class="ap-prof">
+        <div class="ap-mini-av">
+          <img src="https://i2.hdslb.com/bfs/face/2b740beae4349545926076c9e70cc0671c77b852.jpg" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        </div>
+        <div style="min-width:0">
+          <div class="ap-name">凝眸-无限意</div>
+          <div class="ap-sub">已连接 Bilibili · 1022 首</div>
+        </div>
+      </div>
+      <button type="button" class="ap-item" id="pop-theme-btn" role="menuitem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2"/></svg>
+        <span id="pop-theme-lbl">切换深色外观</span>
+      </button>
+      <button type="button" class="ap-item" id="pop-sync-btn" role="menuitem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.3 6.4M3 12a9 9 0 0 1 15.3-6.4"/><path d="M16 5h3v3M8 19H5v-3"/></svg>
+        <span id="pop-sync-lbl">同步 B 站收藏夹</span>
+        <span class="ap-state" id="pop-sync-st"></span>
+      </button>
+    </div>
+
+    <section id="search-browse" aria-label="探索与分类">
+      <div class="sb-head"><h1>探索与分类</h1></div>
+      <div class="sb-sec-title">热门搜索</div>
+      <div class="sb-tags" id="sb-tags"></div>
+      <div class="sb-sec-title">全部曲风与歌单</div>
+      <div class="sb-grid" id="sb-grid"></div>
+    </section>
+
+    <div id="m-search-backdrop"></div>
+    <div id="m-search-top">
+      <button type="button" id="m-search-back" aria-label="返回"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+      <input type="search" id="m-search-input" placeholder="搜索曲库 / B 站">
+    </div>
+
+    <footer id="player-bar">
+      <div class="p-ctl">
+        <button type="button" id="btn-prev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6v12l-9-6 9-6zM8 6v12H5.5V6H8z"/></svg></button>
+        <button type="button" id="btn-toggle" class="big" aria-label="播放/暂停"><svg id="play-ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+        <button type="button" id="btn-next" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12l9-6-9-6zm11 0v12h2.5V6H16z"/></svg></button>
+        <button type="button" id="btn-device" title="连接至设备" aria-label="连接至设备"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="10" rx="2"/><rect x="14" y="10" width="7" height="10" rx="1.5"/></svg></button>
+      </div>
+      <div class="p-meta">
+        <img id="player-cover" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <div class="p-mtx">
+          <div id="player-title">—</div>
+          <div class="p-sub-row"><span class="mica-remote-txt" id="mirror-txt">MacBook Pro ·</span><span id="player-artist">—</span></div>
+          <div class="p-prog"><span class="p-time" id="t-cur">1:22</span><div class="p-rail" id="p-rail"><div class="p-fill" id="p-fill"></div></div><span class="p-time" id="t-dur">4:03</span></div>
+        </div>
+      </div>
+      <div class="p-acts">
+        <button type="button" aria-label="收藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.9 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.8 3.1 1.1-6.4-4.6-4.5 6.4-.9z"/></svg></button>
+        <button type="button" aria-label="队列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      </div>
+      <div class="m-prog-strip"><i id="m-prog-fill"></i></div>
+      <em id="puck-title"></em>
+    </footer>
+
+    <div id="m-dock">
+      <div class="m-tabs" id="m-tabs">
+        <div class="m-tabs-track">
+          <button type="button" class="m-tab on" data-mtab="home">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8L3 10v10a1 1 0 0 0 1 1h5.5v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6H20a1 1 0 0 0 1-1V10l-9-7.2z"/></svg>
+            <span>主页</span>
+          </button>
+          <button type="button" class="m-tab" data-mtab="library">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M20 3L9 5v10.2A3.5 3.5 0 1 0 11 18V8.8l7-1.3v6.7A3.5 3.5 0 1 0 20 17V3z"/></svg>
+            <span>资料库</span>
+          </button>
+          <button type="button" class="m-tab" data-mtab="account">
+            <svg class="ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+            <svg class="ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 10c4.4 0 8 2.2 8 5v2H4v-2c0-2.8 3.6-5 8-5z"/></svg>
+            <span>账号</span>
+          </button>
+        </div>
+        <button type="button" class="m-nav-orb-hit" id="m-nav-exit" aria-label="展开导航 / 退出搜索">
+          <svg id="m-nav-orb-out" class="orb-ico-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+          <svg id="m-nav-orb-fill" class="orb-ico-fill" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8L3 10v10a1 1 0 0 0 1 1h5.5v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6H20a1 1 0 0 0 1-1V10l-9-7.2z"/></svg>
+        </button>
+      </div>
+      <div class="m-orb" id="m-orb" role="button" tabindex="0" aria-label="搜索">
+        <svg class="m-orb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+        <span class="m-orb-ph">搜索曲库 / B 站</span>
+      </div>
+    </div>
+
+    <section id="dev-pick" hidden>
+      <div class="dp-scrim" id="dp-scrim"></div>
+      <div class="dp-panel" role="dialog" aria-label="串流到设备">
+        <div class="dp-head"><span class="dp-title">串流到</span><em class="dp-hint">点一台设备即切换</em></div>
+        <div class="dp-body" id="dp-body"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      var PLAYLISTS = [
+        { kicker: "BILI DAILY", name: "每日精选", sub: "每日轮换 · 实时流试听", count: "16 首", cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg", track: { title: "[SUNOV5.5]丁世光《瘦子》—Jazz Soul", artist: "歌儿Soul", dur: "4:03", sec: 243, cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" } },
+        { kicker: "HOT CHART", name: "B站热歌榜", sub: "全站音乐区飙升", count: "42 首", cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg", track: { title: "海边翻唱 王力宏《爱错》", artist: "林宝馨", dur: "3:52", sec: 232, cover: "https://i1.hdslb.com/bfs/archive/b03a0cbecc4a56f69099662c5792456728023b2e.jpg" } },
+        { kicker: "RETRO WAVE", name: "CityPop 复古霓虹", sub: "80s 合成器浪潮 · 深夜兜风", count: "26 首", cover: "https://i2.hdslb.com/bfs/archive/352eec182a15bab566d7335b79b312001c58dc7d.jpg", track: { title: "《梦醒时分》CITYPOP风格COVER蒸汽波", artist: "Woopy小朱", dur: "4:13", sec: 253, cover: "https://i2.hdslb.com/bfs/archive/352eec182a15bab566d7335b79b312001c58dc7d.jpg" } },
+        { kicker: "SOUL RADIO", name: "R&B / Neo-Soul 电台", sub: "深夜律动 · 风格漫游", count: "34 首", cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg", track: { title: "《再回首》R&B版 | AI老歌新编", artist: "Kellen_W", dur: "3:21", sec: 201, cover: "https://i2.hdslb.com/bfs/archive/cbb2ebb02487c2d84ac322eccfa6cde635172c01.jpg" } },
+        { kicker: "STUDIO MASTER", name: "录音棚 Hi-Res 现场", sub: "无损母带高码率直出", count: "22 首", cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg", track: { title: "在百万豪装录音棚大声听陶喆《蝴蝶》【Hi-res】", artist: "JLRS-LeoFM", dur: "4:46", sec: 286, cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg" } },
+        { kicker: "LIVE STAGE", name: "史诗 Live 万人合唱", sub: "4K60 传世演唱会现场", count: "28 首", cover: "https://i1.hdslb.com/bfs/archive/ec1164326d1fdd75331d2dc03b4288546c49d06f.jpg", track: { title: "【4K60FPS】方大同《Love Song》万人大合唱现场", artist: "音乐私藏馆", dur: "5:45", sec: 345, cover: "https://i1.hdslb.com/bfs/archive/ec1164326d1fdd75331d2dc03b4288546c49d06f.jpg" } }
+      ];
+
+      var DAILY = [
+        { title: "[SUNOV5.5]丁世光《瘦子》—Jazz Soul", artist: "歌儿Soul", dur: "4:03", sec: 243, cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" },
+        { title: "《反乌托邦Pt.2》【亚细亚旷世奇才/洛天依/乌托邦P】", artist: "亚细亚旷世奇才", dur: "3:01", sec: 181, cover: "https://i1.hdslb.com/bfs/archive/028122a28e0d3e16cd65dd051cccee43b1663d7f.jpg" },
+        { title: "大东北我的家乡（福音版）Kanye Northeast 经典福音现场", artist: "最后的雪豹_", dur: "2:27", sec: 147, cover: "https://i1.hdslb.com/bfs/archive/44cf5f9a4a8e4b8e90a3b7dcfd7aa6211d9a4e5f.jpg" },
+        { title: "【AI 陶喆】《新鸳鸯蝴蝶梦》昨日像那东流水", artist: "寂寞的渲染_", dur: "3:08", sec: 188, cover: "https://i2.hdslb.com/bfs/archive/e9cde4b4bc8c471a47f65a571666fceaee6edd3c.jpg" },
+        { title: "在百万豪装录音棚大声听陶喆《蝴蝶》【Hi-res】", artist: "JLRS-LeoFM", dur: "4:46", sec: 286, cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg" },
+        { title: "《0932》陶喆翻唱最强现场", artist: "啊渠滴渠", dur: "4:20", sec: 260, cover: "https://i2.hdslb.com/bfs/archive/adf09e6277877f782b9dc318fde533bcee15fc80.jpg" },
+        { title: "《小半》Neo-Soul/R&B改编 | 原唱：陈粒", artist: "Kellen_W", dur: "4:23", sec: 263, cover: "https://i0.hdslb.com/bfs/archive/e436aee3b39a1ed868ba60f57f162bde1b4bd3dd.jpg" },
+        { title: "【SUNO V5】丁世光-Simon-黑人福音版", artist: "阿德托昆博带件衣服", dur: "4:35", sec: 275, cover: "https://i0.hdslb.com/bfs/archive/f30019cf57954f8e6b210e5a06d8257999c05ab8.jpg" },
+        { title: "卢广仲《几分之几》 万人浪漫大合唱", artist: "鬼哭說3公分", dur: "3:50", sec: 230, cover: "https://i0.hdslb.com/bfs/archive/e9b170e9c48eb70453bc3eb069805d81a99f75fa.jpg" },
+        { title: "陶喆sp普通朋友风格《还是会寂寞》", artist: "夜雨星繁y", dur: "4:09", sec: 249, cover: "https://i1.hdslb.com/bfs/archive/ea20b3da1b73663e726bee94eddb448e8cb70766.jpg" },
+        { title: "《清明雨上》中国风R&B改编重制 | 老歌新编", artist: "Kellen_W", dur: "3:53", sec: 233, cover: "https://i2.hdslb.com/bfs/archive/b4ebc60af9fc4ca36d182109681a4dd6b6ca79c7.jpg" },
+        { title: "《红颜如霜》中国风R&B改编 | 还原20年前周杰伦的味道", artist: "Kellen_W", dur: "4:01", sec: 241, cover: "https://i2.hdslb.com/bfs/archive/ef9e438abbffd54d48117693b49c03dc9b07e719.jpg" },
+        { title: "当陶喆演唱丁世光的新歌《凌月》", artist: "okwps123", dur: "2:02", sec: 122, cover: "https://i1.hdslb.com/bfs/archive/7f6a45dc0434abb85c30fa3d3c8367200676829e.jpg" },
+        { title: "《麦恩莉》City Pop版｜Let's Go Back To The 80s！", artist: "文光正先生", dur: "4:41", sec: 281, cover: "https://i1.hdslb.com/bfs/archive/2dcb11699545c4ea4366cdfb95726bbfa2732184.jpg" },
+        { title: "《大城小爱》王力宏 R&B × Neo-Soul 老歌新编", artist: "-苏墨墨-", dur: "3:45", sec: 225, cover: "https://i2.hdslb.com/bfs/archive/fb5cdf9b33c79ce0272cf95880d1a356f0d389ca.jpg" },
+        { title: "荷塘月色但是R&B", artist: "夏火ww", dur: "4:00", sec: 240, cover: "https://i2.hdslb.com/bfs/archive/97ec340c65fb9780afa2dee8014f71e9f89c1d78.jpg" }
+      ];
+
+      var ALBUMS = [
+        { title: "【周杰伦】50首精选合集 / 无损音质 HIFI 华语流行", artist: "超级爱下雨天", count: "50 首", cover: "https://i2.hdslb.com/bfs/archive/3acdced5472e3db18d3cf861a8cb414247ebed4d.jpg" },
+        { title: "【B站最高音质·附MV】陶喆 录音室作品 合集", artist: "飞翔的石头s", count: "134 首", cover: "https://i2.hdslb.com/bfs/archive/27dcdbd28647fad756ed7c43d2d9756a85ee17c1.jpg" },
+        { title: "MC HotDog 热狗 - 贫民百万歌星", artist: "专辑收集", count: "16 首", cover: "https://i1.hdslb.com/bfs/archive/f4b06c0d8132d6dcd595a000a2ff8c2e1f60d26b.jpg" },
+        { title: "【张震岳合集】无损音质 60首精选合集 带歌词 分集播放", artist: "无损音乐合集", count: "60 首", cover: "https://i2.hdslb.com/bfs/archive/21aecb11e34cae89586a0e0303907f22d8592c5f.png" },
+        { title: "【陈奕迅 无损音质全集】如果你也喜欢陈奕迅 请用心听", artist: "无损音乐合集", count: "132 首", cover: "https://i2.hdslb.com/bfs/archive/496a04ddcf30d4beaaaff7515932e4e11f3966f9.png" },
+        { title: "Aimer 全中日字幕 MV+纯音乐+LIVE 合集", artist: "MV收藏爱好者", count: "200 首", cover: "https://i2.hdslb.com/bfs/archive/ca1cecf81394515f8efcde8f01f77c0ebf87a3fc.jpg" }
+      ];
+
+      var RECENT = [
+        { title: "《一半一半》Neo-Soul/R&B改编 | 最好的Rap版本 | 原唱：Top Barry", artist: "Kellen_W", dur: "4:04", sec: 244, cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg" },
+        { title: "《去北极忘记你》R&B版 | 如果Babyface来编会怎样？", artist: "Kellen_W", dur: "3:54", sec: 234, cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg" },
+        { title: "苏州河 R&B/Neo-Soul 改编 | 还原方大同的“最初demo”", artist: "Kellen_W", dur: "3:41", sec: 221, cover: "https://i2.hdslb.com/bfs/archive/a7a1dda791c0224c83a827acae140910287ca8e7.jpg" },
+        { title: "【SUNO V5】跳楼机-黑人福音跳楼版", artist: "阿德托昆博带件衣服", dur: "3:48", sec: 228, cover: "https://i1.hdslb.com/bfs/archive/7994db6c94715755bc63c2169d1c57c8856952a0.jpg" },
+        { title: "多远都要在一起-邓紫棋-黑人福音版", artist: "Scoiattolo", dur: "3:59", sec: 239, cover: "https://i2.hdslb.com/bfs/archive/634b312ff665167f41ecbbe50686f653c2838234.jpg" },
+        { title: "[SUNO V5] 孙燕姿-我不难过-黑人福音版", artist: "阿德托昆博带件衣服", dur: "4:34", sec: 274, cover: "https://i2.hdslb.com/bfs/archive/c0f344a5cc36f5dc63b5cded1c9b5c377de002fd.jpg" }
+      ];
+
+      var CITYPOP_TRACKS = [
+        { title: "《麦恩莉》City Pop版｜Let's Go Back To The 80s！", artist: "文光正先生", dur: "4:41", sec: 281, cover: "https://i1.hdslb.com/bfs/archive/2dcb11699545c4ea4366cdfb95726bbfa2732184.jpg" },
+        { title: "《梦醒时分》CITYPOP风格COVER蒸汽波", artist: "Woopy小朱", dur: "4:13", sec: 253, cover: "https://i2.hdslb.com/bfs/archive/352eec182a15bab566d7335b79b312001c58dc7d.jpg" },
+        { title: "张信哲《爱如潮水》CITYPOP蒸汽波合成器浪潮", artist: "Woopy小朱", dur: "4:39", sec: 279, cover: "https://i2.hdslb.com/bfs/archive/9350f0e98b3f4d7866b2bb17f40267a5e1a02ec1.jpg" },
+        { title: "《下个,路口,见》CityPop x Disco 80s J-Pop", artist: "Kira在这儿", dur: "3:17", sec: 197, cover: "https://i2.hdslb.com/bfs/archive/bb7c282ee8f9619a3acb3f96b4607e3e5aeb994d.jpg" },
+        { title: "citypop《游东京》", artist: "Zzzhz0817", dur: "2:17", sec: 137, cover: "https://i2.hdslb.com/bfs/archive/cbe09d03f5b6205d33aaeba601cff6458aa7e3f7.jpg" },
+        { title: "80s赛博香港复古《I Really Want to Stay At Your House》", artist: "銘晴Halo", dur: "4:27", sec: 267, cover: "https://i2.hdslb.com/bfs/archive/0ebdb1ec8b2fea56f62403717c8d23726dc85edf.jpg" }
+      ];
+
+      var HOT_TRACKS = [
+        { title: "海边翻唱 王力宏《爱错》", artist: "林宝馨", dur: "3:52", sec: 232, cover: "https://i1.hdslb.com/bfs/archive/b03a0cbecc4a56f69099662c5792456728023b2e.jpg" },
+        { title: "《他不懂》翻唱，温柔到爆了！", artist: "三页先生哦", dur: "3:53", sec: 233, cover: "https://i2.hdslb.com/bfs/archive/9790d96275f0a03f45104e4a2a89afb063d1f198.jpg" },
+        { title: "【4K60FPS】陶喆《Melody》天花板级现场", artist: "音乐私藏馆", dur: "4:53", sec: 293, cover: "https://i2.hdslb.com/bfs/archive/c517b9591afef03e363af947945d7e93de5d31bf.jpg" },
+        { title: "薛凯琪演唱会唱《苏州河》几度哽咽", artist: "OwO不吃香菜", dur: "4:09", sec: 249, cover: "https://i2.hdslb.com/bfs/archive/a645983f2ebac44d661261a7fde0cec842ac4e9a.jpg" },
+        { title: "历年混剪：落下时代的眼泪金曲合集", artist: "哔哩哔哩晚会", dur: "4:08", sec: 248, cover: "https://i1.hdslb.com/bfs/archive/c2dd1eba9f5c5e9fe9a37d4756464492132e6ef0.png" },
+        { title: "【8K/60FPS】周杰伦&蔡依林《给我一首歌的时间》", artist: "同学们的音乐君", dur: "4:42", sec: 282, cover: "https://i0.hdslb.com/bfs/archive/f46f66b879945d82a01af431ba944a119a0da42a.jpg" }
+      ];
+
+      var RNB_TRACKS = [
+        { title: "《再回首》R&B版 | AI老歌新编", artist: "Kellen_W", dur: "3:21", sec: 201, cover: "https://i2.hdslb.com/bfs/archive/cbb2ebb02487c2d84ac322eccfa6cde635172c01.jpg" },
+        { title: "《我欲成仙》R&B版 | 快乐七天", artist: "Kellen_W", dur: "3:33", sec: 213, cover: "https://i2.hdslb.com/bfs/archive/e969596af7904f947515bd2e450885f793308812.jpg" },
+        { title: "《猪猪侠》主题曲爆改R&B曲风", artist: "Kellen_W", dur: "3:44", sec: 224, cover: "https://i2.hdslb.com/bfs/archive/a6af64a9681be19c727bde22a71b8835c53af8dc.jpg" },
+        { title: "当蓝专陶喆演唱《新不了情》第二版", artist: "okwps123", dur: "2:56", sec: 176, cover: "https://i1.hdslb.com/bfs/archive/be17836bda404944bf904581b9983f8bc0435af5.jpg" },
+        { title: "如果方大同演唱《珠玉》会是什么感觉？", artist: "okwps123", dur: "2:43", sec: 163, cover: "https://i0.hdslb.com/bfs/archive/fed1d58b75d9bb9bf30d9dbbd748893af4f3575a.jpg" },
+        { title: "【AI编曲翻唱】方大同版《小镇姑娘》", artist: "Voodoo嘟", dur: "4:55", sec: 295, cover: "https://i2.hdslb.com/bfs/archive/b03be0dba681c99541086cc9b268fbbd4e868413.jpg" }
+      ];
+
+      var HIRES_TRACKS = [
+        { title: "方大同《红豆》百万豪装录音棚大声听【Hi-res】", artist: "JLRS-LeoFM", dur: "3:58", sec: 238, cover: "https://i2.hdslb.com/bfs/archive/08ca09ef3a6bb1e766f8dd2edeb9d01bdf318597.jpg" },
+        { title: "陶喆《飞机场的10:30》录音棚试听【Hi-res】", artist: "JLRS-LeoFM", dur: "4:46", sec: 286, cover: "https://i1.hdslb.com/bfs/archive/7f1d3086ba99597a591bb4f05d755108dd869d30.jpg" },
+        { title: "陶喆《小镇姑娘》录音棚试听【Hi-res】", artist: "JLRS-LeoFM", dur: "4:56", sec: 296, cover: "https://i2.hdslb.com/bfs/archive/d22d4b08ef63fe3e226da972e6165da3ff0a4518.jpg" },
+        { title: "陶喆《Susan说》录音棚试听【Hi-res】", artist: "JLRS-LeoFM", dur: "4:22", sec: 262, cover: "https://i0.hdslb.com/bfs/archive/a63a2c45c9445e2419f456427e6ea649529106fe.jpg" },
+        { title: "【4K修复】方大同《Nothing's Gonna Change My Love For You》", artist: "大同的音乐修复房", dur: "3:31", sec: 211, cover: "https://i0.hdslb.com/bfs/archive/1ebc86c7e86c4a12ee292d0acd2c6d3c76078eb7.jpg" },
+        { title: "陶喆《讨厌红楼梦》录音棚试听【Hi-res】", artist: "JLRS-LeoFM", dur: "4:06", sec: 246, cover: "https://i1.hdslb.com/bfs/archive/6b92d836b500baa1130a25342db054d35f22da1b.jpg" }
+      ];
+
+      var LEGEND_TRACKS = [
+        { title: "【4K60FPS】方大同《Love Song》万人大合唱现场", artist: "音乐私藏馆", dur: "5:45", sec: 345, cover: "https://i1.hdslb.com/bfs/archive/ec1164326d1fdd75331d2dc03b4288546c49d06f.jpg" },
+        { title: "【4K60FPS】老鹰乐队Eagles《加州旅馆》神级现场", artist: "音乐私藏馆", dur: "7:06", sec: 426, cover: "https://i0.hdslb.com/bfs/archive/ca5c6e104aa5311ad5940ab5ecfa3b58c236a887.jpg" },
+        { title: "【4K60FPS】皇后乐队Queen《波西米亚狂想曲》核能现场", artist: "音乐私藏馆", dur: "5:31", sec: 331, cover: "https://i0.hdslb.com/bfs/archive/bdf60d5c31ca577b7b2d3e01e380f39557c07797.jpg" },
+        { title: "【4K60FPS】陈慧娴《千千阙歌》粤语史诗级神曲", artist: "音乐私藏馆", dur: "4:56", sec: 296, cover: "https://i2.hdslb.com/bfs/archive/a7e7eaba5638f1b33ad951d200001f688f242923.jpg" },
+        { title: "【4K60FPS】GALA《追梦赤子心》经典现场", artist: "音乐私藏馆", dur: "5:02", sec: 302, cover: "https://i1.hdslb.com/bfs/archive/17c904285e54f92c58b8655f7d2ec534d396911f.jpg" },
+        { title: "【4K60FPS】黄霑《沧海一声笑》史诗级现场", artist: "音乐私藏馆", dur: "3:10", sec: 190, cover: "https://i0.hdslb.com/bfs/archive/c4b0996dc3ad92d8d8897041b6d85d5dca13c466.jpg" }
+      ];
+
+      var GOSPEL_TRACKS = [
+        { title: "【SUNO V5】跳楼机-黑人福音跳楼版", artist: "阿德托昆博带件衣服", dur: "3:48", sec: 228, cover: "https://i1.hdslb.com/bfs/archive/7994db6c94715755bc63c2169d1c57c8856952a0.jpg" },
+        { title: "【SUNO V5】丁世光-Simon-黑人福音版", artist: "阿德托昆博带件衣服", dur: "4:35", sec: 275, cover: "https://i0.hdslb.com/bfs/archive/f30019cf57954f8e6b210e5a06d8257999c05ab8.jpg" },
+        { title: "多远都要在一起-邓紫棋-黑人福音版", artist: "Scoiattolo", dur: "3:59", sec: 239, cover: "https://i2.hdslb.com/bfs/archive/634b312ff665167f41ecbbe50686f653c2838234.jpg" },
+        { title: "[SUNO V5] 孙燕姿-我不难过-黑人福音版", artist: "阿德托昆博带件衣服", dur: "4:34", sec: 274, cover: "https://i2.hdslb.com/bfs/archive/c0f344a5cc36f5dc63b5cded1c9b5c377de002fd.jpg" },
+        { title: "【SUNO V5】张震岳-思念是一种病-黑人福音Soul", artist: "阿德托昆博带件衣服", dur: "4:37", sec: 277, cover: "https://i2.hdslb.com/bfs/archive/506e6700910d0d66147d8696edbd0db961c82671.jpg" },
+        { title: "《海屿你》黑人男声高音交响乐版", artist: "做PPT的Raven", dur: "5:45", sec: 345, cover: "https://i2.hdslb.com/bfs/archive/b211a4e749ebef62f8d5768f1f57c9d35366666b.jpg" }
+      ];
+
+      var CLASSIC_TRACKS = [
+        { title: "【4K60FPS】草东没有派对《山海》经典现场", artist: "音乐私藏馆", dur: "5:09", sec: 309, cover: "https://i2.hdslb.com/bfs/archive/c46621116eae56158ba54f20863cd0bbe3d7b0c8.jpg" },
+        { title: "【怀旧经典】周传雄《黄昏》高音质版", artist: "音乐私藏馆", dur: "6:44", sec: 404, cover: "https://i2.hdslb.com/bfs/archive/1135ec152bccf169e6394e6d23d857f912fbf188.jpg" },
+        { title: "【4K60FPS】共和时代《Apologize》现场", artist: "音乐私藏馆", dur: "4:21", sec: 261, cover: "https://i1.hdslb.com/bfs/archive/5e99a7f055addd63e362f6584a3ed2a246724ec7.jpg" },
+        { title: "【摇滚现场】心墙 - Hi-Res音质", artist: "Agroce", dur: "5:55", sec: 355, cover: "https://i0.hdslb.com/bfs/archive/6ee1262fa3ca6723574fe8049ca41ded655dd19c.jpg" },
+        { title: "【摇滚现场】下一个天亮 - Hi-Res音质", artist: "Agroce", dur: "5:26", sec: 326, cover: "https://i2.hdslb.com/bfs/archive/cd73c0f3374317c1573e32d37d0e2b31773d18c7.jpg" },
+        { title: "《安和桥》当宋胖子吼出来的那一刻现场", artist: "乘风破浪khw", dur: "4:41", sec: 281, cover: "https://i1.hdslb.com/bfs/archive/854ddbba0f2f7d05ab482f654c585e2808d455e6.jpg" }
+      ];
+
+      var SHELF_MAP = {
+        "recent-rack": RECENT,
+        "citypop-rack": CITYPOP_TRACKS,
+        "hot-rack": HOT_TRACKS,
+        "rnb-rack": RNB_TRACKS,
+        "hires-rack": HIRES_TRACKS,
+        "legend-rack": LEGEND_TRACKS,
+        "gospel-rack": GOSPEL_TRACKS,
+        "classic-rack": CLASSIC_TRACKS
+      };
+
+      var HOT_TAGS = ["陶喆", "方大同", "CityPop", "Hi-Res", "黑人福音", "Kellen_W", "陈奕迅", "Rammstein"];
+
+      var CATS = [
+        { name: "每日精选", count: "16 首", cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg", track: DAILY[0] },
+        { name: "B站热歌榜", count: "42 首", cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg", track: HOT_TRACKS[0] },
+        { name: "R&B / Neo-Soul", count: "134 首", cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg", track: RNB_TRACKS[0] },
+        { name: "CityPop 复古浪潮", count: "26 首", cover: "https://i2.hdslb.com/bfs/archive/352eec182a15bab566d7335b79b312001c58dc7d.jpg", track: CITYPOP_TRACKS[0] },
+        { name: "录音棚 Hi-Res", count: "22 首", cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg", track: HIRES_TRACKS[0] },
+        { name: "华语流行", count: "60 首", cover: "https://i2.hdslb.com/bfs/archive/3acdced5472e3db18d3cf861a8cb414247ebed4d.jpg", track: HOT_TRACKS[5] },
+        { name: "经典 Live 现场", count: "28 首", cover: "https://i1.hdslb.com/bfs/archive/ec1164326d1fdd75331d2dc03b4288546c49d06f.jpg", track: LEGEND_TRACKS[0] },
+        { name: "摇滚与金属", count: "31 首", cover: "https://i0.hdslb.com/bfs/archive/ca5c6e104aa5311ad5940ab5ecfa3b58c236a887.jpg", track: LEGEND_TRACKS[1] },
+        { name: "黑人福音 / Soul", count: "19 首", cover: "https://i0.hdslb.com/bfs/archive/f30019cf57954f8e6b210e5a06d8257999c05ab8.jpg", track: GOSPEL_TRACKS[0] },
+        { name: "粤语黄金年代", count: "36 首", cover: "https://i2.hdslb.com/bfs/archive/a7e7eaba5638f1b33ad951d200001f688f242923.jpg", track: LEGEND_TRACKS[3] },
+        { name: "AI 翻唱与重制", count: "24 首", cover: "https://i2.hdslb.com/bfs/archive/b03be0dba681c99541086cc9b268fbbd4e868413.jpg", track: RNB_TRACKS[5] },
+        { name: "赛博朋克 / 电子", count: "18 首", cover: "https://i2.hdslb.com/bfs/archive/0ebdb1ec8b2fea56f62403717c8d23726dc85edf.jpg", track: CITYPOP_TRACKS[5] },
+        { name: "怀旧金曲", count: "45 首", cover: "https://i2.hdslb.com/bfs/archive/1135ec152bccf169e6394e6d23d857f912fbf188.jpg", track: CLASSIC_TRACKS[1] },
+        { name: "古典与交响", count: "14 首", cover: "https://i0.hdslb.com/bfs/archive/a3e2fa211f40da9f29a6d315d90973857d8dedcb.png", track: GOSPEL_TRACKS[5] }
+      ];
+      var DEVICES = [
+        { id: "local", name: "本机（浏览器）" },
+        { id: "mac", name: "MacBook Pro" },
+        { id: "ipad", name: "客厅 iPad" }
+      ];
+
+      function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+      function fmtTime(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+
+      document.getElementById("rec-playlists").innerHTML = PLAYLISTS.map(function (p, i) {
+        return '<button type="button" class="mix-card" data-mix="' + i + '">' +
+          '<img src="' + esc(p.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' +
+          '<div class="mix-scrim"></div>' +
+          '<span class="mix-badge">' + esc(p.count) + '</span>' +
+          '<div class="mix-overlay"><div class="mix-kicker">' + esc(p.kicker) + '</div><div class="mix-t1">' + esc(p.name) + '</div><div class="mix-t2">' + esc(p.sub) + '</div></div></button>';
+      }).join("");
+
+      var dailyCols = [];
+      for (var c = 0; c < DAILY.length; c += 4) dailyCols.push(DAILY.slice(c, c + 4));
+      document.getElementById("daily-track").innerHTML = dailyCols.map(function (col, ci) {
+        var rowsHtml = col.map(function (t, ri) {
+          var idx = ci * 4 + ri;
+          return '<button type="button" class="m-row' + (idx === 0 ? ' active' : '') + '" data-idx="' + idx + '">' +
+            '<span class="m-no">' + (idx + 1) + '</span>' +
+            '<div class="cov m-thumb"><img src="' + esc(t.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">♪</span><div class="m-thumb-eq"><span><i></i><i></i><i></i></span></div></div>' +
+            '<div class="m-meta"><div class="m-t1">' + esc(t.title) + '</div><div class="m-t2">' + esc(t.artist) + '</div></div>' +
+            '<span class="m-dur">' + esc(t.dur) + '</span></button>';
+        }).join("");
+        return '<div class="dcol">' + rowsHtml + '</div>';
+      }).join("");
+
+      document.getElementById("albums-rack").innerHTML = ALBUMS.map(function (a) {
+        return '<button type="button" class="alb-card"><div class="cov alb-art"><img src="' + esc(a.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">ALBUM</span></div>' +
+          '<div class="alb-strip"><div class="alb-t1">' + esc(a.title) + '</div><div class="alb-foot"><span>' + esc(a.artist) + '</span><span class="alb-chip">' + esc(a.count) + '</span></div></div></button>';
+      }).join("");
+
+      function renderTrackShelf(elId, list) {
+        document.getElementById(elId).innerHTML = list.map(function (r, i) {
+          return '<button type="button" class="rec-card" data-shelf="' + elId + '" data-tidx="' + i + '">' +
+            '<div class="cov rec-art"><img src="' + esc(r.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fb">♪</span></div>' +
+            '<div class="rec-t1">' + esc(r.title) + '</div><div class="rec-t2">' + esc(r.artist) + ' · ' + esc(r.dur) + '</div></button>';
+        }).join("");
+      }
+      Object.keys(SHELF_MAP).forEach(function (id) { renderTrackShelf(id, SHELF_MAP[id]); });
+
+      document.getElementById("sb-tags").innerHTML = HOT_TAGS.map(function (tag) {
+        return '<button type="button" class="sb-tag" data-tag="' + esc(tag) + '">' + esc(tag) + '</button>';
+      }).join("");
+      document.getElementById("sb-grid").innerHTML = CATS.map(function (c, i) {
+        return '<button type="button" class="sb-cat" data-cat="' + i + '">' +
+          '<img src="' + esc(c.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' +
+          '<div class="sb-scrim"></div>' +
+          '<div class="sb-cat-info"><span class="sb-cat-nm">' + esc(c.name) + '</span><span class="sb-cat-ct">' + esc(c.count) + '</span></div></button>';
+      }).join("");
+
+      var activeIdx = 0, currentTrack = DAILY[0], progress = 0.34, playing = false, timer = null, activeDev = "local", remoteVol = 76;
+
+      function paintProgress() {
+        var pct = Math.round(progress * 100) + "%";
+        document.getElementById("p-fill").style.width = pct;
+        document.getElementById("m-prog-fill").style.width = pct;
+        document.getElementById("t-cur").textContent = fmtTime(currentTrack.sec * progress);
+        document.getElementById("t-dur").textContent = currentTrack.dur;
+      }
+      function loadTrack(track, dailyIdx) {
+        currentTrack = track;
+        document.querySelectorAll("#daily-track .m-row").forEach(function (r) {
+          r.classList.toggle("active", Number(r.dataset.idx) === dailyIdx);
+        });
+        var cov = document.getElementById("player-cover");
+        cov.style.display = "block";
+        cov.src = track.cover;
+        document.getElementById("player-title").textContent = track.title;
+        document.getElementById("player-artist").textContent = track.artist;
+        paintProgress();
+      }
+      function setPlaying(next) {
+        playing = next;
+        document.getElementById("play-ico").innerHTML = playing ? '<path d="M6.5 5h3.8v14H6.5zM13.7 5h3.8v14h-3.8z"/>' : '<path d="M8 5.5v13l11-6.5z"/>';
+        clearInterval(timer);
+        if (playing) timer = setInterval(function () { progress += 1 / Math.max(30, currentTrack.sec); if (progress >= 1) progress = 0; paintProgress(); }, 1000);
+      }
+      function setStreamDevice(devId) {
+        activeDev = devId || "local";
+        var isMirror = activeDev !== "local";
+        var dev = DEVICES.find(function (d) { return d.id === activeDev; }) || DEVICES[0];
+        document.getElementById("player-bar").classList.toggle("mirror", isMirror);
+        document.getElementById("mirror-txt").textContent = dev.name + " ·";
+        document.getElementById("btn-device").classList.toggle("on", isMirror);
+      }
+
+      /* Scroll-aware top progressive blur & compact dock morphing */
+      var mainScroll = document.getElementById("main-scroll");
+      var topBlur = document.getElementById("edge-blur-top");
+      var navExit = document.getElementById("m-nav-exit");
+      var lastScrollY = 0, downAccum = 0, upAccum = 0;
+
+      function syncNavOrbIcon() {
+        var outEl = document.querySelector(".m-tab.on .ico-out");
+        var fillEl = document.querySelector(".m-tab.on .ico-fill");
+        if (outEl) document.getElementById("m-nav-orb-out").innerHTML = outEl.innerHTML;
+        if (fillEl) document.getElementById("m-nav-orb-fill").innerHTML = fillEl.innerHTML;
+      }
+
+      mainScroll.addEventListener("scroll", function () {
+        var y = mainScroll.scrollTop;
+        topBlur.classList.toggle("scrolled", y > 14);
+        if (window.innerWidth > 900 || document.body.classList.contains("msearch-browse") || document.body.classList.contains("msearch-input")) {
+          lastScrollY = y;
+          return;
+        }
+        var maxY = Math.max(0, mainScroll.scrollHeight - mainScroll.clientHeight);
+        var clampedY = Math.max(0, Math.min(y, maxY));
+        var dy = clampedY - lastScrollY;
+        lastScrollY = clampedY;
+        if (clampedY <= 24) {
+          downAccum = 0; upAccum = 0;
+          document.body.classList.remove("m-compact");
+          return;
+        }
+        if (dy > 0) {
+          downAccum += dy; upAccum = 0;
+          if (clampedY > 48 && downAccum >= 18) document.body.classList.add("m-compact");
+        } else if (dy < 0) {
+          upAccum += -dy; downAccum = 0;
+          if (upAccum >= 24) document.body.classList.remove("m-compact");
+        }
+      }, { passive: true });
+
+      window.addEventListener("resize", function () {
+        if (window.innerWidth > 900) {
+          downAccum = 0; upAccum = 0;
+          document.body.classList.remove("m-compact");
+        }
+      });
+
+      /* Avatar Popover + Theme Sync */
+      var avPop = document.getElementById("avatar-pop");
+      var themeLbl = document.getElementById("pop-theme-lbl");
+      var syncSt = document.getElementById("pop-sync-st");
+      var activeAvatarBtn = null;
+
+      function syncThemeLabel() {
+        var dark = document.documentElement.dataset.theme === "dark";
+        themeLbl.textContent = dark ? "切换浅色外观" : "切换深色外观";
+      }
+      function closeAvatarPop() {
+        avPop.hidden = true;
+        document.querySelectorAll(".avatar-btn").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+        activeAvatarBtn = null;
+      }
+      function openAvatarPop(btn) {
+        if (!avPop.hidden && activeAvatarBtn === btn) { closeAvatarPop(); return; }
+        activeAvatarBtn = btn;
+        syncThemeLabel();
+        var r = btn.getBoundingClientRect();
+        avPop.style.top = Math.round(r.bottom + 8) + "px";
+        avPop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
+        avPop.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+      }
+      document.querySelectorAll(".avatar-btn").forEach(function (btn) {
+        btn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          openAvatarPop(btn);
+        });
+      });
+      document.getElementById("pop-theme-btn").addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        syncThemeLabel();
+        if (window.parent !== window) window.parent.postMessage({ type: "themeChanged", theme: next }, "*");
+      });
+      document.getElementById("pop-sync-btn").addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        syncSt.textContent = "已同步最新收藏";
+        setTimeout(function () { syncSt.textContent = ""; }, 2200);
+      });
+      document.addEventListener("click", function (ev) {
+        if (!avPop.hidden && !avPop.contains(ev.target) && !ev.target.closest(".avatar-btn")) closeAvatarPop();
+      });
+
+      /* Search Orb 3-State Animation */
+      var orb = document.getElementById("m-orb"), searchTop = document.getElementById("m-search-top"), searchInput = document.getElementById("m-search-input");
+      function enterSearchInput() {
+        var r = orb.getBoundingClientRect();
+        document.body.classList.add("msearch-input");
+        var topW = window.innerWidth - 24;
+        var dx = (r.left + r.width / 2) - (12 + topW / 2), dy = (r.top + r.height / 2) - 35;
+        searchTop.style.transition = "none";
+        searchTop.style.transform = "translate(" + dx + "px, " + dy + "px) scale(" + (r.width / topW).toFixed(3) + ", 1)";
+        void searchTop.offsetWidth;
+        searchTop.style.transition = ""; searchTop.style.transform = "none";
+        setTimeout(function () { searchInput.focus(); }, 60);
+      }
+      function exitSearchInput() { document.body.classList.remove("msearch-input"); searchInput.blur(); }
+      function exitSearchBrowse() { exitSearchInput(); document.body.classList.remove("msearch-browse"); }
+      orb.addEventListener("click", function (ev) {
+        ev.stopPropagation(); if (window.innerWidth > 900) return;
+        if (!document.body.classList.contains("msearch-browse")) {
+          syncNavOrbIcon();
+          document.body.classList.add("msearch-browse"); return;
+        }
+        if (!document.body.classList.contains("msearch-input")) enterSearchInput();
+      });
+      navExit.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (document.body.classList.contains("msearch-browse")) {
+          exitSearchBrowse();
+        } else if (document.body.classList.contains("m-compact")) {
+          document.body.classList.remove("m-compact");
+          downAccum = 0; upAccum = 0; lastScrollY = mainScroll.scrollTop;
+        }
+      });
+      document.getElementById("m-search-back").addEventListener("click", exitSearchInput);
+      document.getElementById("m-search-backdrop").addEventListener("click", exitSearchInput);
+      document.getElementById("sb-tags").addEventListener("click", function (ev) {
+        var btn = ev.target.closest(".sb-tag"); if (!btn) return;
+        searchInput.value = btn.dataset.tag || "";
+        enterSearchInput();
+      });
+      document.getElementById("sb-grid").addEventListener("click", function (ev) {
+        var card = ev.target.closest(".sb-cat"); if (!card) return;
+        var cat = CATS[Number(card.dataset.cat)];
+        if (cat && cat.track) { progress = 0.08; loadTrack(cat.track, -1); setPlaying(true); }
+        exitSearchBrowse();
+      });
+      window.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") {
+          if (document.body.classList.contains("msearch-input")) exitSearchInput();
+          if (!avPop.hidden) closeAvatarPop();
+        }
+      });
+
+      /* Cross-Device Streaming Drag / Long-Press / Popover */
+      var pickEl = document.getElementById("dev-pick"), dpBody = document.getElementById("dp-body"), slidingDev = "";
+      function renderPick(ballMode) {
+        pickEl.classList.toggle("balls", !!ballMode);
+        if (ballMode) {
+          var remotes = DEVICES.filter(function (d) { return d.id !== "local"; });
+          dpBody.innerHTML = '<div class="dp-balls">' + remotes.map(function (d) {
+            var cur = d.id === activeDev;
+            return '<button type="button" class="dp-ball' + (cur ? ' cur' : '') + '" data-dev="' + d.id + '">' +
+              '<span class="bc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="10" rx="2"/><rect x="14" y="10" width="7" height="10" rx="1.5"/></svg></span>' +
+              '<span class="bn">' + esc(d.name) + '</span><span class="bs">' + (cur ? '正在播放' : '空闲') + '</span></button>';
+          }).join("") + '</div>' + (activeDev !== "local" ? '<div class="dp-low"><div class="dp-volrow"><span>远端音量</span><input type="range" id="dp-vol" min="0" max="100" value="' + remoteVol + '"></div></div>' : '');
+        } else {
+          var btn = document.getElementById("btn-device").getBoundingClientRect();
+          pickEl.style.setProperty("--dp-left", Math.round(Math.min(Math.max(btn.left + btn.width / 2, 160), window.innerWidth - 160)) + "px");
+          pickEl.style.setProperty("--dp-bottom", Math.max(82, Math.round(window.innerHeight - btn.top + 12)) + "px");
+          dpBody.innerHTML = DEVICES.map(function (d) {
+            var cur = d.id === activeDev;
+            return '<button type="button" class="dp-row' + (cur ? ' cur' : '') + '" data-dev="' + d.id + '"><span class="dp-dot"></span><span>' + esc(d.name) + '</span><span class="dp-st">' + (cur ? '正在播放' : '空闲') + '</span></button>';
+          }).join("") + (activeDev !== "local" ? '<div class="dp-volrow" style="margin-top:6px"><span>远端音量</span><input type="range" id="dp-vol" min="0" max="100" value="' + remoteVol + '"></div>' : '');
+        }
+        dpBody.querySelectorAll("[data-dev]").forEach(function (el) { el.addEventListener("click", function () { setStreamDevice(el.dataset.dev); closePick(); }); });
+        var dv = document.getElementById("dp-vol"); if (dv) dv.addEventListener("input", function () { remoteVol = Number(dv.value); });
+      }
+      function openPick(ballMode, blurBg) { pickEl.hidden = false; pickEl.classList.toggle("blur", !!blurBg); renderPick(ballMode); }
+      function closePick() { pickEl.hidden = true; pickEl.classList.remove("blur", "balls"); slidingDev = ""; }
+      document.getElementById("dp-scrim").addEventListener("click", closePick);
+      document.getElementById("btn-device").addEventListener("click", function () { openPick(false, false); });
+
+      var bar = document.getElementById("player-bar"), dragStart = null, dragMode = "", homeX = 0, homeY = 0, lpTimer = 0;
+      function highlightBallAt(x, y) {
+        var el = document.elementFromPoint(x, y), ball = el && el.closest ? el.closest(".dp-ball") : null, dev = ball ? ball.dataset.dev : "";
+        if (dev === slidingDev) return;
+        dpBody.querySelectorAll(".dp-ball.hi").forEach(function (b) { b.classList.remove("hi"); });
+        slidingDev = dev; if (ball) ball.classList.add("hi");
+      }
+      function resetBarDrag() {
+        clearTimeout(lpTimer); bar.classList.remove("dragging", "want-local");
+        bar.style.removeProperty("--drag-x"); bar.style.removeProperty("--drag-y"); bar.style.removeProperty("--drag-down");
+        dragStart = null; dragMode = "";
+      }
+      bar.addEventListener("pointerdown", function (ev) {
+        if (window.innerWidth > 900 || (ev.button != null && ev.button !== 0)) return;
+        if (ev.target.closest("#btn-toggle")) { lpTimer = setTimeout(function () { openPick(true, true); }, 420); return; }
+        if (ev.target.closest("button,input")) return;
+        dragStart = { x: ev.clientX, y: ev.clientY }; dragMode = "";
+      });
+      window.addEventListener("pointermove", function (ev) {
+        if (!dragStart) return;
+        var dy = ev.clientY - dragStart.y;
+        if (!dragMode) {
+          if (dy <= -26) {
+            dragMode = "up"; document.getElementById("puck-title").textContent = currentTrack.title;
+            bar.classList.add("dragging");
+            var r = bar.getBoundingClientRect(); homeX = r.left + r.width / 2; homeY = r.top + r.height / 2;
+            openPick(true, true);
+            bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
+            bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
+            highlightBallAt(ev.clientX, ev.clientY);
+          } else if (dy >= 22) {
+            dragMode = "down"; bar.classList.add("want-local"); bar.style.setProperty("--drag-down", "10px");
+          }
+          return;
+        }
+        if (dragMode === "up") {
+          bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
+          bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
+          highlightBallAt(ev.clientX, ev.clientY);
+        } else if (dragMode === "down") {
+          if (dy < 14) { dragMode = ""; bar.classList.remove("want-local"); bar.style.removeProperty("--drag-down"); }
+          else bar.style.setProperty("--drag-down", Math.min(14, Math.round(dy - 22) + 8) + "px");
+        }
+      });
+      window.addEventListener("pointerup", function () {
+        clearTimeout(lpTimer); if (!dragStart) return;
+        var m = dragMode, dev = m === "up" ? slidingDev : "";
+        resetBarDrag();
+        if (m === "up") { if (dev) setStreamDevice(dev); closePick(); }
+        else if (m === "down") setStreamDevice("local");
+      });
+      window.addEventListener("pointercancel", function () { resetBarDrag(); closePick(); });
+
+      /* Track Playback Handlers */
+      document.getElementById("rec-playlists").addEventListener("click", function (ev) {
+        var card = ev.target.closest(".mix-card"); if (!card) return;
+        var pl = PLAYLISTS[Number(card.dataset.mix)];
+        if (pl && pl.track) { progress = 0.08; loadTrack(pl.track, -1); setPlaying(true); }
+      });
+      document.getElementById("daily-track").addEventListener("click", function (ev) {
+        var row = ev.target.closest(".m-row"); if (!row) return;
+        activeIdx = Number(row.dataset.idx); progress = 0.08; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true);
+      });
+      Object.keys(SHELF_MAP).forEach(function (id) {
+        document.getElementById(id).addEventListener("click", function (ev) {
+          var card = ev.target.closest(".rec-card"); if (!card) return;
+          var list = SHELF_MAP[id];
+          progress = 0.08; loadTrack(list[Number(card.dataset.tidx)], -1); setPlaying(true);
+        });
+      });
+      document.getElementById("btn-toggle").addEventListener("click", function () { if (pickEl.hidden) setPlaying(!playing); });
+      document.getElementById("btn-next").addEventListener("click", function () { activeIdx = (activeIdx + 1) % DAILY.length; progress = 0; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true); });
+      document.getElementById("btn-prev").addEventListener("click", function () { activeIdx = (activeIdx - 1 + DAILY.length) % DAILY.length; progress = 0; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true); });
+      document.getElementById("p-rail").addEventListener("click", function (ev) {
+        var r = this.getBoundingClientRect(); progress = Math.max(0.02, Math.min(0.99, (ev.clientX - r.left) / r.width)); paintProgress();
+      });
+
+      document.querySelectorAll(".m-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          document.querySelectorAll(".m-tab").forEach(function (t) { t.classList.remove("on"); });
+          tab.classList.add("on");
+          syncNavOrbIcon();
+        });
+      });
+
+      window.addEventListener("message", function (ev) {
+        if (ev.data && ev.data.type === "setTheme") {
+          document.documentElement.dataset.theme = ev.data.theme;
+          syncThemeLabel();
+        }
+      });
+
+      syncThemeLabel();
+      syncNavOrbIcon();
+      loadTrack(DAILY[0], 0);
+    })();
+  </script>
+</body>
+</html>

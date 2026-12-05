@@ -1,0 +1,38 @@
+{# 歌手页曲目：曲库作品（本地播放）+ B 站搜索拼出的曲目（实时流试听） #}
+{% if local %}
+<section class="up-sec">
+  <h3>曲库里的歌</h3>
+  <div class="up-videos">
+    {% for v in local %}
+    <div class="up-video" data-play="{{ v.id }}" data-bvid="{{ v.bvid }}" data-artist="{{ v.artist }}"
+         onclick="amPlayLocal(this)" title="{{ v.title }}">
+      <span class="im"><img src="{{ v.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+      <div class="tt">
+        <div class="t1">{{ v.title }}</div>
+        <div class="t2">{{ v.artist }} · {{ v.duration_text }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if extra %}
+<section class="up-sec">
+  <h3>B 站上还有这些</h3>
+  <div class="up-videos">
+    {% for v in extra %}
+    <div class="up-video" data-bvid="{{ v.bvid }}" data-artist="{{ v.artist }}"
+         onclick="playRecRow(this)" title="{{ v.title }}">
+      <span class="im"><img src="{{ v.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+      <div class="tt">
+        <div class="t1">{{ v.title }}</div>
+        <div class="t2">{{ v.artist }} · {{ v.play_text }} 播放</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if not local and not extra %}
+<div class="empty">没找到「{{ name }}」的歌。</div>
+{% endif %}

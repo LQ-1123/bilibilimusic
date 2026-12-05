@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BiliMusic · Route 01 Hi-Fi 精密器械风</title>
+  <script>
+    (function () {
+      var t = new URLSearchParams(location.search).get("theme");
+      if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <style>
+    :root, html[data-theme="light"] {
+      --bg: #F3F2EE;
+      --panel: #EAE8E1;
+      --surface: #FFFFFF;
+      --surface-alt: #F8F7F3;
+      --ink: #141413;
+      --ink2: #63625C;
+      --ink3: #8F8D84;
+      --line: #D8D5CC;
+      --line-strong: #BDB9AE;
+      --accent: #E24478;
+      --accent-soft: rgba(226, 68, 120, 0.11);
+      --led: #16A34A;
+      --wave-idle: #D0CDC4;
+      --dock-shadow: 0 8px 24px rgba(20, 20, 19, 0.10);
+      --font: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+      color-scheme: light;
+    }
+    html[data-theme="dark"] {
+      --bg: #111113;
+      --panel: #18181B;
+      --surface: #1E1E22;
+      --surface-alt: #161619;
+      --ink: #F2F2F0;
+      --ink2: #909098;
+      --ink3: #5C5C64;
+      --line: #2C2C32;
+      --line-strong: #404048;
+      --accent: #FB7299;
+      --accent-soft: rgba(251, 114, 153, 0.15);
+      --led: #22C55E;
+      --wave-idle: #383840;
+      --dock-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+      color-scheme: dark;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 13px; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+    button { font-family: inherit; border: none; background: none; color: inherit; cursor: pointer; font-size: inherit; text-align: left; }
+    input { font-family: inherit; border: none; outline: none; background: none; color: inherit; }
+    img { display: block; }
+    [hidden] { display: none !important; }
+    * { scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
+
+    :root { --side: 244px; }
+    .app { position: fixed; inset: 0; user-select: none; }
+
+    /* Desktop Matte Hardware Sidebar */
+    .sidebar {
+      position: absolute; top: 0; left: 0; bottom: 0; width: var(--side); z-index: 50;
+      background: var(--panel); border-right: 1px solid var(--line);
+      display: flex; flex-direction: column; padding: 18px 12px; gap: 16px; overflow-y: auto;
+    }
+    .brand-unit { display: flex; align-items: center; gap: 9px; padding: 2px 4px 12px; border-bottom: 1px solid var(--line); }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line);
+      display: grid; place-items: center; color: var(--accent); flex: none;
+    }
+    .brand-name { font-size: 13.5px; font-weight: 700; letter-spacing: 0.4px; }
+    .brand-rev { font-family: var(--mono); font-size: 10px; color: var(--ink2); letter-spacing: 0.8px; }
+    .rack-lbl { font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 1px; color: var(--ink3); padding: 0 8px 6px; text-transform: uppercase; }
+    .side-nav { display: flex; flex-direction: column; gap: 2px; }
+    .side-btn {
+      height: 36px; padding: 0 10px; border-radius: 4px; border: 1px solid transparent;
+      display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; color: var(--ink2);
+    }
+    .side-btn:hover { background: var(--surface-alt); color: var(--ink); }
+    .side-btn.on { background: var(--surface); border-color: var(--line); color: var(--ink); font-weight: 600; }
+    .side-btn.on svg { color: var(--accent); }
+    .side-btn svg { width: 16px; height: 16px; flex: none; }
+    .side-code { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--ink3); }
+    .side-pls { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+    .pl-row { height: 32px; padding: 0 10px; border-radius: 4px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--ink2); }
+    .pl-row:hover { background: var(--surface-alt); color: var(--ink); }
+    .pl-row .cnt { font-family: var(--mono); font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+
+    /* Main Workspace */
+    .main {
+      position: absolute; inset: 0; z-index: 0; overflow-y: auto; overflow-x: hidden;
+      padding: 0 22px 116px calc(var(--side) + 22px);
+    }
+
+    /* Top Desktop Bar */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      margin: 0 -22px; padding: 12px 22px;
+      background: var(--bg); border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .telemetry { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+    .tb-search {
+      flex: 0 1 380px; height: 32px; border-radius: 4px;
+      background: var(--surface); border: 1px solid var(--line);
+      display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--ink2);
+    }
+    .tb-search:focus-within { border-color: var(--accent); }
+    .tb-search input { flex: 1; font-size: 12.5px; min-width: 0; }
+    .tb-search input::placeholder { color: var(--ink3); }
+    .tb-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+    .icon-btn {
+      width: 30px; height: 30px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line);
+      display: grid; place-items: center; color: var(--ink2);
+    }
+    .icon-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+    .icon-btn svg { width: 15px; height: 15px; }
+
+    /* Mobile Header */
+    .m-head { display: none; align-items: center; justify-content: space-between; padding: 12px 0 10px; border-bottom: 1px solid var(--line); }
+    .m-head-l { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
+    .led-pill {
+      height: 26px; padding: 0 9px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line);
+      display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--ink2);
+    }
+    .led-pill.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .led-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--led); }
+    .led-pill.on .led-dot { background: var(--accent); }
+
+    .content { padding-top: 18px; display: flex; flex-direction: column; gap: 26px; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+    .sec-title-wrap { display: flex; align-items: baseline; gap: 8px; }
+    .sec-code { font-family: var(--mono); font-size: 10.5px; color: var(--accent); font-weight: 700; }
+    .sec-head h2 { font-size: 15px; font-weight: 700; }
+    .sec-meta { font-family: var(--mono); font-size: 10.5px; color: var(--ink3); }
+
+    .rack { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 2px; scroll-snap-type: x proximity; }
+    .rack > * { scroll-snap-align: start; }
+    .cov-box { position: relative; background: var(--panel); overflow: hidden; }
+    .cov-box img { width: 100%; height: 100%; object-fit: cover; position: relative; z-index: 1; }
+    .cov-fallback { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--ink3); background: var(--panel); }
+
+    .cat-card {
+      width: 210px; flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: 5px;
+      padding: 8px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .cat-card:hover { border-color: var(--line-strong); }
+    .cat-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--ink2); }
+    .cat-tag { padding: 1px 5px; border-radius: 2px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-weight: 700; }
+    .cat-art { width: 100%; aspect-ratio: 16 / 9; border-radius: 3px; border: 1px solid var(--line); }
+    .cat-name { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cat-sub { font-size: 11.5px; color: var(--ink2); display: flex; justify-content: space-between; margin-top: 2px; }
+    .cat-sub span:last-child { font-family: var(--mono); font-size: 11px; color: var(--ink3); }
+
+    .track-table { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+    .trk-row {
+      width: 100%; display: grid; grid-template-columns: 28px 40px minmax(0, 1fr) auto 46px;
+      align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+    }
+    .trk-row:last-child { border-bottom: none; }
+    .trk-row:hover { background: var(--surface-alt); }
+    .trk-row.active { background: var(--accent-soft); }
+    .trk-idx { font-family: var(--mono); font-size: 11px; color: var(--ink3); text-align: center; }
+    .trk-row.active .trk-idx { color: var(--accent); font-weight: 700; }
+    .trk-thumb { width: 40px; height: 40px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
+    .trk-meta { min-width: 0; }
+    .trk-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trk-row.active .trk-title { color: var(--accent); }
+    .trk-artist { font-size: 11.5px; color: var(--ink2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fmt-badge { font-family: var(--mono); font-size: 10px; font-weight: 600; padding: 2px 5px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); color: var(--ink2); }
+    .trk-dur { font-family: var(--mono); font-size: 11.5px; color: var(--ink2); text-align: right; font-variant-numeric: tabular-nums; }
+
+    .alb-card { width: 218px; flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+    .alb-card:hover { border-color: var(--line-strong); }
+    .alb-art { width: 100%; aspect-ratio: 16 / 9; border-bottom: 1px solid var(--line); }
+    .alb-body { padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .alb-tag { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--accent); }
+    .alb-title { font-size: 12.5px; font-weight: 600; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; }
+    .alb-up { font-size: 11px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .rec-card { width: 202px; flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+    .rec-art { width: 100%; aspect-ratio: 16 / 9; border-bottom: 1px solid var(--line); }
+    .rec-dur-tag { position: absolute; right: 6px; bottom: 6px; z-index: 2; font-family: var(--mono); font-size: 10px; font-weight: 600; padding: 2px 5px; border-radius: 3px; background: rgba(17, 17, 19, 0.84); color: #fff; }
+    .rec-body { padding: 8px 10px 10px; }
+    .rec-title { font-size: 12.5px; font-weight: 600; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; }
+    .rec-artist { font-size: 11px; color: var(--ink2); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Floating Player Bar (Desktop + Mobile Shared Element) */
+    #player-bar {
+      position: fixed; left: calc(var(--side) + 24px); right: 24px; bottom: 16px; max-width: 820px; margin-inline: auto;
+      z-index: 70; min-height: 58px; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--dock-shadow);
+      display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; gap: 14px; padding: 7px 14px;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      transition: opacity 0.22s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+    #player-bar.mirror { border-color: var(--accent); border-width: 1.5px; }
+    .p-ctl { display: flex; align-items: center; gap: 6px; }
+    .p-ctl button {
+      width: 30px; height: 30px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface-alt);
+      display: grid; place-items: center; color: var(--ink);
+    }
+    .p-ctl button:hover { border-color: var(--line-strong); }
+    .p-ctl .big { width: 34px; height: 34px; background: var(--ink); color: var(--surface); border-color: var(--ink); }
+    .p-ctl .big.playing { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .p-ctl button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .p-ctl svg { width: 15px; height: 15px; }
+
+    .p-meta { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    #player-cover { width: 38px; height: 38px; border-radius: 4px; border: 1px solid var(--line); object-fit: cover; flex: none; background: var(--panel); }
+    .p-mtx { min-width: 0; flex: 1; }
+    #player-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .p-sub-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
+    #player-artist { font-size: 11px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mirror-tag { display: none; font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 5px; border-radius: 2px; flex: none; }
+    #player-bar.mirror .mirror-tag { display: inline-block; }
+
+    /* Desktop Waveform Ribbon */
+    .p-wave { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .p-time { font-family: var(--mono); font-size: 10px; color: var(--ink2); font-variant-numeric: tabular-nums; flex: none; }
+    .wave-bars { flex: 1; height: 14px; display: flex; align-items: center; gap: 2px; cursor: pointer; }
+    .wave-bar { flex: 1; min-width: 2px; border-radius: 1px; background: var(--wave-idle); }
+    .wave-bar.played { background: var(--accent); }
+
+    /* Mobile embedded micro-waveform ribbon inside floating bar */
+    .m-wave-strip { display: none; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+    .m-wave-strip > i { display: block; height: 100%; width: 34%; background: var(--accent); }
+
+    .p-acts { display: flex; align-items: center; gap: 6px; }
+    .p-acts button { width: 30px; height: 30px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface-alt); display: grid; place-items: center; color: var(--ink2); }
+    .p-acts button:hover { color: var(--ink); border-color: var(--line-strong); }
+    .p-acts svg { width: 14px; height: 14px; }
+
+    #puck-title { display: none; }
+
+    /* Mobile Drag UP Puck + Drag DOWN Want-Local */
+    #player-bar.dragging {
+      width: 60px !important; height: 60px !important; min-height: 0 !important; padding: 0 !important;
+      border-radius: 50% !important; border: 2px solid var(--accent) !important;
+      background: var(--surface) !important; box-shadow: 0 14px 36px rgba(0,0,0,0.34) !important;
+      transform: translate(var(--drag-x, 0px), var(--drag-y, 0px)) !important;
+      pointer-events: none !important; z-index: 130 !important; transition: none !important;
+      display: block !important;
+    }
+    #player-bar.dragging > *:not(#puck-title) { opacity: 0 !important; }
+    #player-bar.dragging::after {
+      content: ""; position: absolute; inset: 16px; border-radius: 50%;
+      background: var(--accent);
+    }
+    #player-bar.dragging #puck-title {
+      display: block; position: absolute; left: 50%; top: calc(100% + 9px); transform: translateX(-50%);
+      max-width: 66vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal;
+      font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 4px;
+      background: var(--ink); color: var(--surface);
+    }
+    #player-bar.want-local { transform: translateY(var(--drag-down, 8px)); }
+    #player-bar.want-local::after {
+      content: "松手回到本机播放"; position: absolute; left: 50%; top: -32px; transform: translateX(-50%);
+      white-space: nowrap; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 4px 11px; border-radius: 4px; background: var(--ink); color: var(--surface);
+    }
+
+    /* Mobile Bottom Dock (#m-dock + .m-tabs + .m-orb) */
+    #m-dock { display: none; }
+
+    /* Search Browse & Input Overlays (Mobile 3-state search) */
+    #search-browse {
+      position: fixed; inset: 0; z-index: 55; background: var(--bg);
+      padding: 16px 14px 168px; overflow-y: auto;
+      opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+    }
+    body.msearch-browse #search-browse { opacity: 1; pointer-events: auto; }
+    .sb-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 14px; }
+    .sb-head h1 { font-size: 22px; font-weight: 700; }
+    .sb-head span { font-family: var(--mono); font-size: 10.5px; color: var(--ink3); }
+    .sb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .sb-cat {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .sb-cat:hover { border-color: var(--line-strong); }
+    .sb-cat-code { font-family: var(--mono); font-size: 10px; color: var(--accent); font-weight: 700; }
+    .sb-cat-nm { font-size: 14px; font-weight: 700; }
+    .sb-cat-ct { font-family: var(--mono); font-size: 10.5px; color: var(--ink3); }
+
+    #m-search-backdrop {
+      position: fixed; inset: 0; z-index: 108;
+      background: rgba(17, 17, 19, 0.42);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    body.msearch-input #m-search-backdrop { opacity: 1; pointer-events: auto; }
+
+    #m-search-top {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 115;
+      height: 46px; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--dock-shadow);
+      display: flex; align-items: center; gap: 8px; padding: 0 8px;
+      opacity: 0; pointer-events: none;
+      transition: transform 0.34s cubic-bezier(.22, 1, .36, 1), opacity 0.18s ease;
+    }
+    body.msearch-input #m-search-top { opacity: 1; pointer-events: auto; }
+    #m-search-top button { width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center; color: var(--ink2); flex: none; }
+    #m-search-top button:hover { background: var(--panel); color: var(--ink); }
+    #m-search-top input { flex: 1; font-size: 14.5px; min-width: 0; }
+
+    /* Cross-Device Picker (#dev-pick) */
+    #dev-pick { position: fixed; inset: 0; z-index: 120; }
+    .dp-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.16); }
+    #dev-pick.blur .dp-scrim { background: rgba(0, 0, 0, 0.28); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .dp-panel {
+      position: absolute; left: var(--dp-left, 50%); transform: translateX(-50%); bottom: var(--dp-bottom, 86px);
+      width: min(300px, calc(100vw - 24px)); padding: 10px; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--dock-shadow);
+    }
+    .dp-head { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+    .dp-title { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--ink); }
+    .dp-hint { font-family: var(--mono); font-size: 10px; font-style: normal; color: var(--ink3); }
+    .dp-body { display: flex; flex-direction: column; gap: 4px; }
+    .dp-row {
+      display: flex; align-items: center; gap: 9px; width: 100%; height: 40px; padding: 0 10px; border-radius: 4px;
+      border: 1px solid transparent; font-size: 12.5px; color: var(--ink2);
+    }
+    .dp-row:hover { background: var(--surface-alt); color: var(--ink); }
+    .dp-row.cur { background: var(--accent-soft); border-color: rgba(226, 68, 120, 0.35); color: var(--ink); font-weight: 600; }
+    .dp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); flex: none; }
+    .dp-row.cur .dp-dot { background: var(--accent); }
+    .dp-st { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--ink3); }
+
+    #dev-pick.balls .dp-panel {
+      inset: 0; left: 0; width: auto; transform: none; border: none; background: none; box-shadow: none;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    }
+    #dev-pick.balls .dp-head { display: none; }
+    .dp-balls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 28px; }
+    .dp-ball { display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink); transition: transform 0.14s ease; }
+    .dp-ball .bc {
+      width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--surface); border: 1.5px solid var(--line-strong); box-shadow: var(--dock-shadow);
+      color: var(--ink2); transition: border-color 0.14s, background 0.14s, color 0.14s;
+    }
+    .dp-ball .bc svg { width: 30px; height: 30px; }
+    .dp-ball .bn { font-size: 13px; font-weight: 700; }
+    .dp-ball .bs { font-family: var(--mono); font-size: 10.5px; color: var(--ink2); }
+    .dp-ball.cur .bc { border-color: var(--accent); color: var(--accent); }
+    .dp-ball.hi, .dp-ball:active { transform: scale(1.06); }
+    .dp-ball.hi .bc, .dp-ball:active .bc { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .dp-low { width: min(300px, 82vw); padding-top: 6px; }
+    .dp-volrow { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; }
+    .dp-volrow span { font-family: var(--mono); font-size: 10.5px; color: var(--ink2); white-space: nowrap; }
+    .dp-volrow input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+    @media (max-width: 900px) {
+      :root { --side: 0px; }
+      body {
+        --nav-pad: 5px; --nav-gap: 10px; --nav-orb: 58px; --nav-h: 58px;
+        --nav-dock-w: min(366px, calc(100vw - 24px));
+        --nav-tabs-w: calc(var(--nav-dock-w) - var(--nav-gap) - var(--nav-orb));
+      }
+      .sidebar, .topbar { display: none; }
+      .m-head { display: flex; }
+      .main { padding: 0 14px 162px; }
+      .content { padding-top: 14px; gap: 22px; }
+      .cat-card { width: 192px; }
+      .alb-card { width: 196px; }
+      .rec-card { width: 184px; }
+      .trk-row { grid-template-columns: 22px 38px minmax(0, 1fr) 40px; gap: 8px; padding: 8px 10px; }
+      .fmt-badge { display: none; }
+
+      /* Mobile Floating #player-bar: exact equal width & height with #m-dock */
+      #player-bar {
+        left: 12px; right: 12px; width: var(--nav-dock-w); max-width: none; min-height: var(--nav-h); bottom: 82px;
+        grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 6px 12px 9px;
+      }
+      #player-bar .p-meta { grid-column: 1; grid-row: 1; }
+      #player-bar .p-ctl { grid-column: 2; grid-row: 1; gap: 4px; }
+      #player-bar #btn-prev, #player-bar #btn-device, #player-bar .p-acts, #player-bar .p-wave { display: none; }
+      #player-bar .m-wave-strip { display: block; }
+      #player-cover { width: 40px; height: 40px; }
+      #player-bar .p-ctl .big { width: 38px; height: 38px; }
+      #player-bar .p-ctl #btn-next { width: 34px; height: 34px; }
+
+      /* Mobile Floating #m-dock */
+      #m-dock {
+        display: flex; align-items: center; justify-content: center;
+        position: fixed; left: 12px; right: 12px; margin-inline: auto; width: var(--nav-dock-w); bottom: 14px; z-index: 65;
+        transition: opacity 0.22s ease, transform 0.28s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tabs {
+        flex: none; width: var(--nav-tabs-w); height: var(--nav-h);
+        border-radius: 6px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--dock-shadow);
+        display: flex; align-items: center; position: relative; overflow: hidden; padding: var(--nav-pad);
+        transition: width 0.38s cubic-bezier(.22, 1, .36, 1), padding 0.38s cubic-bezier(.22, 1, .36, 1), border-radius 0.38s ease;
+      }
+      .m-tabs-track {
+        display: flex; align-items: center; flex: none;
+        width: calc(var(--nav-tabs-w) - var(--nav-pad)*2 - 2px);
+        transition: opacity 0.16s ease 0.06s, transform 0.3s cubic-bezier(.22, 1, .36, 1);
+      }
+      .m-tab {
+        flex: 1 0 0; min-width: 0; height: 46px; border-radius: 4px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        font-size: 10px; font-weight: 600; color: var(--ink2);
+      }
+      .m-tab svg { width: 17px; height: 17px; }
+      .m-tab.on { color: var(--ink); background: var(--panel); }
+      .m-tab.on svg { color: var(--accent); }
+
+      .m-nav-orb-hit {
+        position: absolute; inset: 0; display: grid; place-items: center;
+        color: var(--ink); opacity: 0; transform: scale(0.65); pointer-events: none;
+        transition: opacity 0.16s ease, transform 0.24s ease;
+      }
+      .m-nav-orb-hit svg { width: 18px; height: 18px; }
+
+      .m-orb {
+        width: var(--nav-orb); height: var(--nav-h); margin-left: var(--nav-gap); flex: none;
+        border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--dock-shadow);
+        display: flex; align-items: center; justify-content: flex-start; gap: 0;
+        padding: 0 calc((var(--nav-orb) - 2px - 18px) / 2); overflow: hidden;
+        transition: width 0.38s cubic-bezier(.22, 1, .36, 1), padding 0.38s cubic-bezier(.22, 1, .36, 1), gap 0.24s ease;
+      }
+      .m-orb-ico { width: 18px; height: 18px; flex: none; color: var(--ink); }
+      .m-orb-ph {
+        flex: 1; min-width: 0; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        font-size: 13px; color: var(--ink2); pointer-events: none;
+        transition: opacity 0.16s ease, max-width 0.32s ease;
+      }
+
+      /* State 1: Search Browse */
+      body.msearch-browse .m-tabs { width: var(--nav-orb); padding: 0; border-radius: 999px; }
+      body.msearch-browse .m-tabs-track { opacity: 0; transform: scale(0.7); pointer-events: none; transition-delay: 0s; }
+      body.msearch-browse .m-nav-orb-hit { opacity: 1; transform: scale(1); pointer-events: auto; }
+      body.msearch-browse .m-orb { width: var(--nav-tabs-w); padding: 0 14px 0 16px; gap: 10px; border-color: var(--accent); }
+      body.msearch-browse .m-orb-ico { color: var(--accent); }
+      body.msearch-browse .m-orb-ph { max-width: 220px; opacity: 1; }
+
+      /* State 2: Search Input */
+      body.msearch-input #m-dock, body.msearch-input #player-bar { opacity: 0; transform: translateY(18px); pointer-events: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand-unit">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"><rect x="3" y="6" width="18" height="14" rx="1"/><path d="M8 2l4 4 4-4M9 11v4M12 9v8M15 12v3"/></svg>
+        </div>
+        <div><div class="brand-name">BiliMusic</div><div class="brand-rev">DECK // MK.II</div></div>
+      </div>
+      <div>
+        <div class="rack-lbl">Console</div>
+        <nav class="side-nav">
+          <button type="button" class="side-btn on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M3 10.5L12 3l9 7.5V21H3z"/><path d="M9 21v-7h6v7"/></svg>首页<span class="side-code">01</span></button>
+          <button type="button" class="side-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>推荐<span class="side-code">02</span></button>
+          <button type="button" class="side-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></svg>UP 主<span class="side-code">03</span></button>
+          <button type="button" class="side-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>播放历史<span class="side-code">04</span></button>
+        </nav>
+      </div>
+      <div class="side-pls">
+        <div class="rack-lbl">Library &amp; Folders</div>
+        <button type="button" class="pl-row"><span>我的曲库</span><span class="cnt">1022</span></button>
+        <button type="button" class="pl-row"><span>每日精选轮换</span><span class="cnt">12</span></button>
+        <button type="button" class="pl-row"><span>R&amp;B / Neo-Soul</span><span class="cnt">24</span></button>
+      </div>
+    </aside>
+
+    <main class="main" id="main-el">
+      <header class="topbar">
+        <div class="telemetry">BILIMUSIC // DECK 01</div>
+        <label class="tb-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5"/></svg>
+          <input type="search" placeholder="搜索曲库 / B 站 / 粘贴链接">
+        </label>
+        <div class="tb-acts">
+          <button type="button" class="icon-btn" id="theme-btn-desk" title="切换浅色/深色">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="m-head">
+        <div class="m-head-l">BILIMUSIC // DECK 01</div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="led-pill" id="m-stream-pill"><span class="led-dot"></span><span id="m-stream-txt">LOCAL</span></button>
+          <button type="button" class="icon-btn" id="theme-btn-mob" title="切换浅色/深色">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="content">
+        <section>
+          <div class="sec-head"><div class="sec-title-wrap"><span class="sec-code">01</span><h2>推荐歌单</h2></div><span class="sec-meta">4 INDEXED DECKS</span></div>
+          <div class="rack" id="rec-playlists"></div>
+        </section>
+        <section>
+          <div class="sec-head"><div class="sec-title-wrap"><span class="sec-code">02</span><h2>每日精选</h2></div><span class="sec-meta">DAILY ROTATION</span></div>
+          <div class="track-table" id="daily-list"></div>
+        </section>
+        <section>
+          <div class="sec-head"><div class="sec-title-wrap"><span class="sec-code">03</span><h2>专辑</h2></div><span class="sec-meta">MULTI-PART</span></div>
+          <div class="rack" id="albums-rack"></div>
+        </section>
+        <section>
+          <div class="sec-head"><div class="sec-title-wrap"><span class="sec-code">04</span><h2>最近收藏</h2></div><span class="sec-meta">RECENT FAVS</span></div>
+          <div class="rack" id="recent-rack"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Search Browse State 1 -->
+    <section id="search-browse" aria-label="浏览分类">
+      <div class="sb-head"><h1>浏览分类</h1><span>DISCOVERY INDEX</span></div>
+      <div class="sb-grid" id="sb-grid"></div>
+    </section>
+
+    <div id="m-search-backdrop"></div>
+    <div id="m-search-top">
+      <button type="button" id="m-search-back" aria-label="返回"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+      <input type="search" id="m-search-input" placeholder="搜索曲库 / B 站">
+      <button type="button" id="m-search-clear" aria-label="清空"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <!-- Floating Equal-Width Player Bar (supports Drag UP to puck + Drag DOWN to local + Long-Press) -->
+    <footer id="player-bar">
+      <div class="p-ctl">
+        <button type="button" id="btn-prev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M19 5l-9 7 9 7V5zM5 5v14"/></svg></button>
+        <button type="button" id="btn-toggle" class="big" aria-label="播放/暂停"><svg id="play-ico" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+        <button type="button" id="btn-next" aria-label="下一首"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M5 5l9 7-9 7V5zM19 5v14"/></svg></button>
+        <button type="button" id="btn-device" title="连接至设备" aria-label="连接至设备"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><rect x="2.5" y="4.5" width="11" height="11" rx="1"/><rect x="13.5" y="8" width="8" height="12" rx="1"/></svg></button>
+      </div>
+      <div class="p-meta">
+        <img id="player-cover" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+        <div class="p-mtx">
+          <div id="player-title">—</div>
+          <div class="p-sub-row"><span id="player-artist">—</span><span class="mirror-tag" id="mirror-tag">OUT · MACBOOK</span></div>
+          <div class="p-wave">
+            <span class="p-time" id="t-cur">1:22</span>
+            <div class="wave-bars" id="wave-bars"></div>
+            <span class="p-time" id="t-dur">4:03</span>
+          </div>
+        </div>
+      </div>
+      <div class="p-acts">
+        <button type="button" aria-label="收藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M12 3l2.9 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.8 3.1 1.1-6.4-4.6-4.5 6.4-.9z"/></svg></button>
+        <button type="button" aria-label="队列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      </div>
+      <div class="m-wave-strip"><i id="m-wave-fill"></i></div>
+      <em id="puck-title"></em>
+    </footer>
+
+    <!-- Locked Mobile Floating Dock (#m-dock) -->
+    <div id="m-dock">
+      <div class="m-tabs" id="m-tabs">
+        <div class="m-tabs-track">
+          <button type="button" class="m-tab on" data-mtab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M3 10.5L12 3l9 7.5V21H3z"/><path d="M9 21v-7h6v7"/></svg><span>主页</span></button>
+          <button type="button" class="m-tab" data-mtab="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M4 6h16M4 12h10M4 18h8"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M20 16.5V9"/></svg><span>资料库</span></button>
+          <button type="button" class="m-tab" data-mtab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v4.5l3 2"/></svg><span>最近播放</span></button>
+          <button type="button" class="m-tab" data-mtab="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20v-1.5A5.5 5.5 0 0 1 10.5 13h3A5.5 5.5 0 0 1 19 18.5V20"/></svg><span>账号</span></button>
+        </div>
+        <button type="button" class="m-nav-orb-hit" id="m-nav-exit" aria-label="退出搜索">
+          <svg id="m-nav-orb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M3 10.5L12 3l9 7.5V21H3z"/><path d="M9 21v-7h6v7"/></svg>
+        </button>
+      </div>
+      <div class="m-orb" id="m-orb" role="button" tabindex="0" aria-label="搜索">
+        <svg class="m-orb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>
+        <span class="m-orb-ph">搜索曲库 / B 站</span>
+      </div>
+    </div>
+
+    <!-- Cross-Device Streaming Overlay -->
+    <section id="dev-pick" hidden>
+      <div class="dp-scrim" id="dp-scrim"></div>
+      <div class="dp-panel" role="dialog" aria-label="串流到设备">
+        <div class="dp-head"><span class="dp-title" id="dp-title">OUTPUT ROUTING</span><em class="dp-hint">点击即切</em></div>
+        <div class="dp-body" id="dp-body"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      var PLAYLISTS = [
+        { name: "每日精选", sub: "每日轮换 · 实时流试听", count: "12 首", tag: "DAILY", cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" },
+        { name: "B站热歌榜", sub: "全站音乐区飙升", count: "42 首", tag: "HOT", cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg" },
+        { name: "R&B / Neo-Soul 电台", sub: "深夜律动 · 风格漫游", count: "24 首", tag: "R&B", cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg" },
+        { name: "录音棚 Hi-Res 现场", sub: "高码率精选合集", count: "18 首", tag: "HI-RES", cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg" }
+      ];
+      var DAILY = [
+        { title: "[SUNOV5.5]丁世光《瘦子》—Jazz Soul", artist: "歌儿Soul", dur: "4:03", sec: 243, fmt: "192K", cover: "https://i1.hdslb.com/bfs/archive/57ed85de2cca6917c8be98cd5af73f54b91617d4.jpg" },
+        { title: "《反乌托邦Pt.2》【亚细亚旷世奇才/洛天依/乌托邦P】", artist: "亚细亚旷世奇才", dur: "3:01", sec: 181, fmt: "192K", cover: "https://i1.hdslb.com/bfs/archive/028122a28e0d3e16cd65dd051cccee43b1663d7f.jpg" },
+        { title: "大东北我的家乡（福音版）Kanye Northeast 经典福音现场", artist: "最后的雪豹_", dur: "2:27", sec: 147, fmt: "192K", cover: "https://i1.hdslb.com/bfs/archive/44cf5f9a4a8e4b8e90a3b7dcfd7aa6211d9a4e5f.jpg" },
+        { title: "【AI 陶喆】《新鸳鸯蝴蝶梦》昨日像那东流水", artist: "寂寞的渲染_", dur: "3:08", sec: 188, fmt: "HI-RES", cover: "https://i2.hdslb.com/bfs/archive/e9cde4b4bc8c471a47f65a571666fceaee6edd3c.jpg" },
+        { title: "在百万豪装录音棚大声听陶喆《蝴蝶》【Hi-res】", artist: "JLRS-LeoFM", dur: "4:46", sec: 286, fmt: "HI-RES", cover: "https://i2.hdslb.com/bfs/archive/370be543f4864f6c9dc48fd1c5272262dc878473.jpg" },
+        { title: "《0932》陶喆翻唱最强现场", artist: "啊渠滴渠", dur: "4:20", sec: 260, fmt: "320K", cover: "https://i2.hdslb.com/bfs/archive/adf09e6277877f782b9dc318fde533bcee15fc80.jpg" }
+      ];
+      var ALBUMS = [
+        { title: "【周杰伦】50首精选合集 / 无损音质 HIFI 华语流行", artist: "超级爱下雨天", count: "50 首", cover: "https://i2.hdslb.com/bfs/archive/3acdced5472e3db18d3cf861a8cb414247ebed4d.jpg" },
+        { title: "【B站最高音质·附MV】陶喆 录音室作品 合集", artist: "飞翔的石头s", count: "134 首", cover: "https://i2.hdslb.com/bfs/archive/27dcdbd28647fad756ed7c43d2d9756a85ee17c1.jpg" },
+        { title: "MC HotDog 热狗 - 贫民百万歌星", artist: "专辑收集", count: "16 首", cover: "https://i1.hdslb.com/bfs/archive/f4b06c0d8132d6dcd595a000a2ff8c2e1f60d26b.jpg" },
+        { title: "【张震岳合集】无损音质 60首精选合集 带歌词 分集播放", artist: "无损音乐合集", count: "60 首", cover: "https://i2.hdslb.com/bfs/archive/21aecb11e34cae89586a0e0303907f22d8592c5f.png" }
+      ];
+      var RECENT = [
+        { title: "《一半一半》Neo-Soul/R&B改编 | 最好的Rap版本 | 原唱：Top Barry", artist: "Kellen_W", dur: "4:04", sec: 244, cover: "https://i1.hdslb.com/bfs/archive/7dc5087db02e721ba4f251b9f79e70b81122f277.jpg" },
+        { title: "《去北极忘记你》R&B版 | 如果Babyface来编会怎样？", artist: "Kellen_W", dur: "3:54", sec: 234, cover: "https://i1.hdslb.com/bfs/archive/4fd4e1233d1af003c19ab0e34e9e13a0c8c87ab2.jpg" },
+        { title: "苏州河 R&B/Neo-Soul 改编 | 还原方大同的“最初demo”", artist: "Kellen_W", dur: "3:41", sec: 221, cover: "https://i2.hdslb.com/bfs/archive/a7a1dda791c0224c83a827acae140910287ca8e7.jpg" },
+        { title: "【SUNO V5】跳楼机-黑人福音跳楼版", artist: "阿德托昆博带件衣服", dur: "3:48", sec: 228, cover: "https://i1.hdslb.com/bfs/archive/7994db6c94715755bc63c2169d1c57c8856952a0.jpg" },
+        { title: "多远都要在一起-邓紫棋-黑人福音版", artist: "Scoiattolo", dur: "3:59", sec: 239, cover: "https://i2.hdslb.com/bfs/archive/634b312ff665167f41ecbbe50686f653c2838234.jpg" },
+        { title: "[SUNO V5] 孙燕姿-我不难过-黑人福音版", artist: "阿德托昆博带件衣服", dur: "4:34", sec: 274, cover: "https://i2.hdslb.com/bfs/archive/c0f344a5cc36f5dc63b5cded1c9b5c377de002fd.jpg" }
+      ];
+      var CATS = [
+        { code: "CAT-01", name: "每日精选", count: "12 首" },
+        { code: "CAT-02", name: "B站热歌榜", count: "42 首" },
+        { code: "CAT-03", name: "R&B / Neo-Soul", count: "24 首" },
+        { code: "CAT-04", name: "Hi-Res 现场", count: "18 首" },
+        { code: "CAT-05", name: "华语流行", count: "60 首" },
+        { code: "CAT-06", name: "摇滚现场", count: "31 首" }
+      ];
+      var DEVICES = [
+        { id: "local", name: "本机（浏览器）", kind: "local" },
+        { id: "mac", name: "MacBook Pro", kind: "remote" },
+        { id: "ipad", name: "客厅 iPad", kind: "remote" }
+      ];
+
+      function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+      function fmtTime(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+
+      document.getElementById("rec-playlists").innerHTML = PLAYLISTS.map(function (p, i) {
+        return '<button type="button" class="cat-card"><div class="cat-head"><span>CAT-0' + (i + 1) + '</span><span class="cat-tag">' + esc(p.tag) + '</span></div>' +
+          '<div class="cov-box cat-art"><img src="' + esc(p.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fallback">' + esc(p.tag) + '</span></div>' +
+          '<div><div class="cat-name">' + esc(p.name) + '</div><div class="cat-sub"><span>' + esc(p.sub) + '</span><span>' + esc(p.count) + '</span></div></div></button>';
+      }).join("");
+      document.getElementById("daily-list").innerHTML = DAILY.map(function (t, i) {
+        return '<button type="button" class="trk-row' + (i === 0 ? ' active' : '') + '" data-idx="' + i + '">' +
+          '<span class="trk-idx">' + String(i + 1).padStart(2, "0") + '</span>' +
+          '<div class="cov-box trk-thumb"><img src="' + esc(t.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fallback">♪</span></div>' +
+          '<div class="trk-meta"><div class="trk-title">' + esc(t.title) + '</div><div class="trk-artist">' + esc(t.artist) + '</div></div>' +
+          '<span class="fmt-badge">' + esc(t.fmt) + '</span><span class="trk-dur">' + esc(t.dur) + '</span></button>';
+      }).join("");
+      document.getElementById("albums-rack").innerHTML = ALBUMS.map(function (a) {
+        return '<button type="button" class="alb-card"><div class="cov-box alb-art"><img src="' + esc(a.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fallback">ALBUM</span></div>' +
+          '<div class="alb-body"><div class="alb-tag">' + esc(a.count) + ' · MULTI-TRACK</div><div class="alb-title">' + esc(a.title) + '</div><div class="alb-up">' + esc(a.artist) + '</div></div></button>';
+      }).join("");
+      document.getElementById("recent-rack").innerHTML = RECENT.map(function (r, i) {
+        return '<button type="button" class="rec-card" data-recent="' + i + '"><div class="cov-box rec-art"><img src="' + esc(r.cover) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'"><span class="cov-fallback">♪</span><span class="rec-dur-tag">' + esc(r.dur) + '</span></div>' +
+          '<div class="rec-body"><div class="rec-title">' + esc(r.title) + '</div><div class="rec-artist">' + esc(r.artist) + '</div></div></button>';
+      }).join("");
+      document.getElementById("sb-grid").innerHTML = CATS.map(function (c) {
+        return '<button type="button" class="sb-cat"><span class="sb-cat-code">' + esc(c.code) + '</span><span class="sb-cat-nm">' + esc(c.name) + '</span><span class="sb-cat-ct">' + esc(c.count) + '</span></button>';
+      }).join("");
+
+      var waveHeights = [35,55,75,45,92,65,50,95,60,40,72,85,54,90,46,70,80,55,96,62,44,74,88,58,42,68,90,50];
+      var waveEl = document.getElementById("wave-bars");
+      waveEl.innerHTML = waveHeights.map(function (h) { return '<span class="wave-bar" style="height:' + h + '%"></span>'; }).join("");
+
+      var activeIdx = 0, currentTrack = DAILY[0], progress = 0.34, playing = false, timer = null;
+      var activeDev = "local", remoteVol = 76;
+
+      function paintProgress() {
+        var bars = waveEl.children, cut = Math.round(progress * bars.length);
+        for (var i = 0; i < bars.length; i++) bars[i].classList.toggle("played", i < cut);
+        document.getElementById("m-wave-fill").style.width = Math.round(progress * 100) + "%";
+        document.getElementById("t-cur").textContent = fmtTime(currentTrack.sec * progress);
+        document.getElementById("t-dur").textContent = currentTrack.dur;
+      }
+
+      function loadTrack(track, dailyIdx) {
+        currentTrack = track;
+        document.querySelectorAll("#daily-list .trk-row").forEach(function (r, idx) { r.classList.toggle("active", idx === dailyIdx); });
+        var cov = document.getElementById("player-cover");
+        cov.style.display = "block"; cov.src = track.cover;
+        document.getElementById("player-title").textContent = track.title;
+        document.getElementById("player-artist").textContent = track.artist;
+        paintProgress();
+      }
+
+      function setPlaying(next) {
+        playing = next;
+        document.getElementById("btn-toggle").classList.toggle("playing", playing);
+        document.getElementById("play-ico").innerHTML = playing ? '<path d="M6.5 5h3.8v14H6.5zM13.7 5h3.8v14h-3.8z"/>' : '<path d="M8 5v14l11-7z"/>';
+        clearInterval(timer);
+        if (playing) {
+          timer = setInterval(function () {
+            progress += 1 / Math.max(30, currentTrack.sec);
+            if (progress >= 1) progress = 0;
+            paintProgress();
+          }, 1000);
+        }
+      }
+
+      function setStreamDevice(devId) {
+        activeDev = devId || "local";
+        var isMirror = activeDev !== "local";
+        var dev = DEVICES.find(function (d) { return d.id === activeDev; }) || DEVICES[0];
+        var bar = document.getElementById("player-bar");
+        bar.classList.toggle("mirror", isMirror);
+        document.getElementById("mirror-tag").textContent = isMirror ? ("OUT · " + dev.name.toUpperCase()) : "LOCAL";
+        document.getElementById("btn-device").classList.toggle("on", isMirror);
+        document.getElementById("m-stream-pill").classList.toggle("on", isMirror);
+        document.getElementById("m-stream-txt").textContent = isMirror ? dev.name.toUpperCase() : "LOCAL";
+      }
+
+      /* Mobile 3-State Search Orb Logic */
+      var orb = document.getElementById("m-orb");
+      var navExit = document.getElementById("m-nav-exit");
+      var searchTop = document.getElementById("m-search-top");
+      var searchInput = document.getElementById("m-search-input");
+      var lastOrbRect = null;
+
+      function enterSearchInput() {
+        lastOrbRect = orb.getBoundingClientRect();
+        document.body.classList.add("msearch-input");
+        var topRect = { left: 12, top: 12, width: window.innerWidth - 24, height: 46 };
+        var dx = (lastOrbRect.left + lastOrbRect.width / 2) - (topRect.left + topRect.width / 2);
+        var dy = (lastOrbRect.top + lastOrbRect.height / 2) - (topRect.top + topRect.height / 2);
+        var sx = lastOrbRect.width / topRect.width;
+        searchTop.style.transition = "none";
+        searchTop.style.transform = "translate(" + dx + "px, " + dy + "px) scale(" + sx.toFixed(3) + ", 1)";
+        void searchTop.offsetWidth;
+        searchTop.style.transition = "";
+        searchTop.style.transform = "none";
+        setTimeout(function () { searchInput.focus(); }, 60);
+      }
+
+      function exitSearchInput() {
+        document.body.classList.remove("msearch-input");
+        searchInput.blur();
+      }
+
+      function exitSearchBrowse() {
+        exitSearchInput();
+        document.body.classList.remove("msearch-browse");
+      }
+
+      orb.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (window.innerWidth > 900) return;
+        if (!document.body.classList.contains("msearch-browse")) {
+          var activeTabSvg = document.querySelector(".m-tab.on svg");
+          if (activeTabSvg) document.getElementById("m-nav-orb-svg").innerHTML = activeTabSvg.innerHTML;
+          document.body.classList.add("msearch-browse");
+          return;
+        }
+        if (!document.body.classList.contains("msearch-input")) enterSearchInput();
+      });
+
+      navExit.addEventListener("click", function (ev) { ev.stopPropagation(); exitSearchBrowse(); });
+      document.getElementById("m-search-back").addEventListener("click", exitSearchInput);
+      document.getElementById("m-search-backdrop").addEventListener("click", exitSearchInput);
+      document.getElementById("m-search-clear").addEventListener("click", function () { searchInput.value = ""; searchInput.focus(); });
+      window.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && document.body.classList.contains("msearch-input")) exitSearchInput(); });
+
+      /* Cross-Device Streaming Picker (#dev-pick) + Drag UP / Drag DOWN / Long-Press */
+      var pickEl = document.getElementById("dev-pick");
+      var dpBody = document.getElementById("dp-body");
+      var slidingDev = "";
+
+      function renderPick(ballMode) {
+        pickEl.classList.toggle("balls", !!ballMode);
+        if (ballMode) {
+          var remotes = DEVICES.filter(function (d) { return d.id !== "local"; });
+          dpBody.innerHTML = '<div class="dp-balls">' + remotes.map(function (d) {
+            var cur = d.id === activeDev;
+            return '<button type="button" class="dp-ball' + (cur ? ' cur' : '') + '" data-dev="' + d.id + '">' +
+              '<span class="bc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><rect x="2.5" y="4.5" width="11" height="11" rx="1"/><rect x="13.5" y="8" width="8" height="12" rx="1"/></svg></span>' +
+              '<span class="bn">' + esc(d.name) + '</span><span class="bs">' + (cur ? 'STREAMING' : 'STANDBY') + '</span></button>';
+          }).join("") + '</div>' +
+          (activeDev !== "local" ? '<div class="dp-low"><div class="dp-volrow"><span>REMOTE VOL</span><input type="range" id="dp-vol" min="0" max="100" value="' + remoteVol + '"></div></div>' : '');
+        } else {
+          var btn = document.getElementById("btn-device").getBoundingClientRect();
+          var vw = window.innerWidth;
+          var left = Math.min(Math.max(btn.left + btn.width / 2, 160), vw - 160);
+          pickEl.style.setProperty("--dp-left", Math.round(left) + "px");
+          pickEl.style.setProperty("--dp-bottom", Math.max(82, Math.round(window.innerHeight - btn.top + 12)) + "px");
+          dpBody.innerHTML = DEVICES.map(function (d) {
+            var cur = d.id === activeDev;
+            return '<button type="button" class="dp-row' + (cur ? ' cur' : '') + '" data-dev="' + d.id + '"><span class="dp-dot"></span><span>' + esc(d.name) + '</span><span class="dp-st">' + (cur ? 'ACTIVE' : 'READY') + '</span></button>';
+          }).join("") +
+          (activeDev !== "local" ? '<div class="dp-volrow" style="margin-top:6px"><span>VOL</span><input type="range" id="dp-vol" min="0" max="100" value="' + remoteVol + '"></div>' : '');
+        }
+        dpBody.querySelectorAll("[data-dev]").forEach(function (el) {
+          el.addEventListener("click", function () { setStreamDevice(el.dataset.dev); closePick(); });
+        });
+        var dv = document.getElementById("dp-vol");
+        if (dv) dv.addEventListener("input", function () { remoteVol = Number(dv.value); });
+      }
+
+      function openPick(ballMode, blurBg) {
+        pickEl.hidden = false;
+        pickEl.classList.toggle("blur", !!blurBg);
+        renderPick(ballMode);
+      }
+      function closePick() {
+        pickEl.hidden = true;
+        pickEl.classList.remove("blur", "balls");
+        slidingDev = "";
+      }
+      document.getElementById("dp-scrim").addEventListener("click", closePick);
+      document.getElementById("btn-device").addEventListener("click", function () { openPick(false, false); });
+      document.getElementById("m-stream-pill").addEventListener("click", function () { openPick(true, true); });
+
+      /* Drag UP to Puck + Drag DOWN to Local + 420ms Long-Press on Play */
+      var bar = document.getElementById("player-bar");
+      var dragStart = null, dragMode = "", homeX = 0, homeY = 0, lpTimer = 0;
+
+      function highlightBallAt(x, y) {
+        var el = document.elementFromPoint(x, y);
+        var ball = el && el.closest ? el.closest(".dp-ball") : null;
+        var dev = ball ? ball.dataset.dev : "";
+        if (dev === slidingDev) return;
+        dpBody.querySelectorAll(".dp-ball.hi").forEach(function (b) { b.classList.remove("hi"); });
+        slidingDev = dev;
+        if (ball) ball.classList.add("hi");
+      }
+
+      function resetBarDrag() {
+        clearTimeout(lpTimer);
+        bar.classList.remove("dragging", "want-local");
+        bar.style.removeProperty("--drag-x");
+        bar.style.removeProperty("--drag-y");
+        bar.style.removeProperty("--drag-down");
+        dragStart = null; dragMode = "";
+      }
+
+      bar.addEventListener("pointerdown", function (ev) {
+        if (window.innerWidth > 900) return;
+        if (ev.button != null && ev.button !== 0) return;
+        var onToggle = ev.target.closest("#btn-toggle");
+        if (onToggle) {
+          lpTimer = setTimeout(function () { openPick(true, true); }, 420);
+          return;
+        }
+        if (ev.target.closest("button,input")) return;
+        dragStart = { x: ev.clientX, y: ev.clientY };
+        dragMode = "";
+      });
+
+      window.addEventListener("pointermove", function (ev) {
+        if (!dragStart) return;
+        var dy = ev.clientY - dragStart.y;
+        if (!dragMode) {
+          if (dy <= -26) {
+            dragMode = "up";
+            document.getElementById("puck-title").textContent = currentTrack.title;
+            bar.classList.add("dragging");
+            var r = bar.getBoundingClientRect();
+            homeX = r.left + r.width / 2; homeY = r.top + r.height / 2;
+            openPick(true, true);
+            bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
+            bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
+            highlightBallAt(ev.clientX, ev.clientY);
+          } else if (dy >= 22) {
+            dragMode = "down";
+            bar.classList.add("want-local");
+            bar.style.setProperty("--drag-down", "10px");
+          }
+          return;
+        }
+        if (dragMode === "up") {
+          bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
+          bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
+          highlightBallAt(ev.clientX, ev.clientY);
+        } else if (dragMode === "down") {
+          if (dy < 14) { dragMode = ""; bar.classList.remove("want-local"); bar.style.removeProperty("--drag-down"); }
+          else bar.style.setProperty("--drag-down", Math.min(14, Math.round(dy - 22) + 8) + "px");
+        }
+      });
+
+      window.addEventListener("pointerup", function () {
+        clearTimeout(lpTimer);
+        if (!dragStart) return;
+        var m = dragMode, dev = m === "up" ? slidingDev : "";
+        resetBarDrag();
+        if (m === "up") {
+          if (dev) setStreamDevice(dev);
+          closePick();
+        } else if (m === "down") {
+          setStreamDevice("local");
+        }
+      });
+      window.addEventListener("pointercancel", function () { resetBarDrag(); closePick(); });
+
+      /* Track Playback Interactions */
+      document.getElementById("daily-list").addEventListener("click", function (ev) {
+        var row = ev.target.closest(".trk-row");
+        if (!row) return;
+        activeIdx = Number(row.dataset.idx); progress = 0.08;
+        loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true);
+      });
+      document.getElementById("recent-rack").addEventListener("click", function (ev) {
+        var card = ev.target.closest(".rec-card");
+        if (!card) return;
+        progress = 0.08; loadTrack(RECENT[Number(card.dataset.recent)], -1); setPlaying(true);
+      });
+      document.getElementById("btn-toggle").addEventListener("click", function () { if (pickEl.hidden) setPlaying(!playing); });
+      document.getElementById("btn-next").addEventListener("click", function () {
+        activeIdx = (activeIdx + 1) % DAILY.length; progress = 0; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true);
+      });
+      document.getElementById("btn-prev").addEventListener("click", function () {
+        activeIdx = (activeIdx - 1 + DAILY.length) % DAILY.length; progress = 0; loadTrack(DAILY[activeIdx], activeIdx); setPlaying(true);
+      });
+      waveEl.addEventListener("click", function (ev) {
+        var rect = waveEl.getBoundingClientRect();
+        progress = Math.max(0.02, Math.min(0.99, (ev.clientX - rect.left) / rect.width));
+        paintProgress();
+      });
+
+      document.querySelectorAll(".m-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          document.querySelectorAll(".m-tab").forEach(function (t) { t.classList.remove("on"); });
+          tab.classList.add("on");
+        });
+      });
+
+      function toggleTheme() {
+        var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        if (window.parent !== window) window.parent.postMessage({ type: "themeChanged", theme: next }, "*");
+      }
+      document.getElementById("theme-btn-desk").addEventListener("click", toggleTheme);
+      document.getElementById("theme-btn-mob").addEventListener("click", toggleTheme);
+      window.addEventListener("message", function (ev) { if (ev.data && ev.data.type === "setTheme") document.documentElement.dataset.theme = ev.data.theme; });
+
+      loadTrack(DAILY[0], 0);
+    })();
+  </script>
+</body>
+</html>
