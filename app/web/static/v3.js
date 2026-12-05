@@ -77,6 +77,8 @@
     if (mobile) mobile.textContent = text;
     var pop = $("pop-theme-label");
     if (pop) pop.textContent = text;
+    var mpop = $("m-pop-theme-label");
+    if (mpop) mpop.textContent = text;
   }
   window.cycleTheme = function () {
     sessionTheme = null; // 显式三态选择接管：会话覆盖让位
@@ -246,10 +248,53 @@
 
   var mainEl = $("mainEl");
 
-  // 详情页滚动时淡出面包屑（dt-top 已透明，避免文字与曲目行重叠）
+  // 滚动检测：顶底渐进虚化 + 下滑紧致态（导航缩球、播放条居中嵌合）
   if (mainEl) {
+    var topBlur = $("edge-blur-top");
+    var lastScrollY = 0, downAccum = 0, upAccum = 0;
+    function clearMobileCompact() {
+      downAccum = 0; upAccum = 0;
+      lastScrollY = mainEl ? mainEl.scrollTop : 0;
+      document.body.classList.remove("m-compact");
+      if (topBlur) topBlur.classList.toggle("scrolled", lastScrollY > 14);
+    }
+    window.__clearMobileCompact = clearMobileCompact;
+
     mainEl.addEventListener("scroll", function () {
-      mainEl.classList.toggle("scrolled", mainEl.scrollTop > 64);
+      var y = mainEl.scrollTop;
+      mainEl.classList.toggle("scrolled", y > 64);
+      if (topBlur) topBlur.classList.toggle("scrolled", y > 14);
+      var pb = $("player-bar");
+      var compactAllowed = document.documentElement.clientWidth <= 900 &&
+        pb && !pb.classList.contains("hidden") &&
+        !document.body.classList.contains("msearch-browse") &&
+        !document.body.classList.contains("msearch-input") &&
+        !document.body.classList.contains("msearch-results") &&
+        !document.body.classList.contains("ly-open") &&
+        !document.body.classList.contains("up-open");
+      if (!compactAllowed) {
+        lastScrollY = y;
+        if (document.documentElement.clientWidth > 900 || !pb || pb.classList.contains("hidden")) {
+          document.body.classList.remove("m-compact");
+        }
+        return;
+      }
+      var maxY = Math.max(0, mainEl.scrollHeight - mainEl.clientHeight);
+      var clampedY = Math.max(0, Math.min(y, maxY));
+      var dy = clampedY - lastScrollY;
+      lastScrollY = clampedY;
+      if (clampedY <= 24) {
+        downAccum = 0; upAccum = 0;
+        document.body.classList.remove("m-compact");
+        return;
+      }
+      if (dy > 0) {
+        downAccum += dy; upAccum = 0;
+        if (clampedY > 48 && downAccum >= 18) document.body.classList.add("m-compact");
+      } else if (dy < 0) {
+        upAccum += -dy; downAccum = 0;
+        if (upAccum >= 24) document.body.classList.remove("m-compact");
+      }
     }, { passive: true });
 
     // 移动端主页/曲库顶部下拉刷新；详情、弹层和输入控件不抢占手势。
@@ -374,15 +419,56 @@
     if (quit) quit.addEventListener("click", function () { setOpen(false); window.logoutNow(); });
   })();
 
+  // 手机主页右上角头像弹层（外观 / 同步 / 账号 / 退出）
+  (function () {
+    var btn = $("m-avatar-btn"), pop = $("m-avatar-pop");
+    if (!btn || !pop) return;
+    function closePop() {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    }
+    window.__closeMobileAvatarPop = closePop;
+    btn.addEventListener("click", function (e) {
+      if (document.body.dataset.auth === "0") {
+        e.stopImmediatePropagation();
+        if (window.openLogin) openLogin();
+        return;
+      }
+    }, true);
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (!pop.hidden) { closePop(); return; }
+      paintThemeUI();
+      var r = btn.getBoundingClientRect();
+      pop.style.top = Math.round(r.bottom + 8) + "px";
+      pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
+      pop.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+    });
+    pop.addEventListener("click", function (e) { e.stopPropagation(); });
+    document.addEventListener("click", function (e) {
+      if (!pop.hidden && !pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closePop();
+    });
+    window.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !pop.hidden) closePop();
+    });
+  })();
+
   // ---------- 导航 ----------
   var searchReturnTab = "home";
   var searchReturnView = "home";
   var SEARCH_TAB_ICONS = {
-    home: "#i-home",
-    library: "#i-note",
-    history: "#i-history",
-    account: "#i-user",
+    home: { out: "#i-tab-home-out", fill: "#i-tab-home-fill" },
+    library: { out: "#i-tab-lib-out", fill: "#i-tab-lib-fill" },
+    account: { out: "#i-tab-user-out", fill: "#i-tab-user-fill" },
   };
+  function syncNavOrbIcon(tabName) {
+    var name = (tabName && SEARCH_TAB_ICONS[tabName]) ? tabName : (document.body.dataset.mtab || "home");
+    var pair = SEARCH_TAB_ICONS[name] || SEARCH_TAB_ICONS.home;
+    var outUse = $("m-nav-orb-out"), fillUse = $("m-nav-orb-fill");
+    if (outUse) outUse.setAttribute("href", pair.out);
+    if (fillUse) fillUse.setAttribute("href", pair.fill);
+  }
   function reduceMotion() {
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
@@ -416,13 +502,16 @@
     document.querySelectorAll(".m-tab").forEach(function (b) {
       b.classList.toggle("on", b.dataset.mtab === tabName);
     });
+    if (SEARCH_TAB_ICONS[tabName]) syncNavOrbIcon(tabName);
   }
   function collapseOverlays() {
     var up = $("up-panel"), ly = $("lyrics-panel");
     if (up) window.__hidePanel(up);
     if (ly) { window.__hidePanel(ly); ly.classList.remove("showlyrics"); document.body.classList.remove("ly-open"); var bl = $("btn-lyrics"); if (bl) bl.classList.remove("on"); }
     if (window.__closeUserPop) window.__closeUserPop();
+    if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop();
   }
+  syncNavOrbIcon("home");
 
   // 主页 htmx 区段兜底重拉（幂等：仅容器空时拉，#17——隐藏期间 load/revealed 触发器可能没跑过）
   function rehydrateHome() {
@@ -880,6 +969,11 @@
   };
   window.openSearchCategory = function (el) {
     if (window.openDetailFrom) window.openDetailFrom(el);
+  };
+  window.searchTag = function (el) {
+    var tag = el && el.dataset ? (el.dataset.tag || el.textContent || "").trim() : "";
+    if (!tag || !window.editSearchQuery) return;
+    window.editSearchQuery(tag);
   };
 
   function firstRecRow() { return document.querySelector('#dt-songs .trk-rec'); }
@@ -2620,6 +2714,7 @@
   }
   window.mTab = function (name, btn) {
     var flyFrom = captureTopSearchRect();
+    if (window.__clearMobileCompact) window.__clearMobileCompact();
     // Tab 切换不压栈且清空已压栈（#1）；任何 Tab 都先退出详情态与手机搜索态
     if (name === "library") {
       window.openLibraryTab();
@@ -2681,8 +2776,7 @@
     if (!SEARCH_TAB_ICONS[curTab]) curTab = "home";
     searchReturnTab = curTab;
     searchReturnView = app.dataset.view || "home";
-    var ico = $("m-nav-orb-ico");
-    if (ico) ico.setAttribute("href", SEARCH_TAB_ICONS[searchReturnTab] || "#i-home");
+    syncNavOrbIcon(searchReturnTab);
     collapseOverlays();
     document.body.classList.add("msearch-browse");
     document.body.dataset.mtab = "search";
@@ -2697,6 +2791,14 @@
   }
   window.exitMobileSearch = function (e) {
     if (e) e.stopPropagation();
+    if (!document.body.classList.contains("msearch-browse") &&
+        !document.body.classList.contains("msearch-results") &&
+        !document.body.classList.contains("msearch-input")) {
+      if (document.body.classList.contains("m-compact") && window.__clearMobileCompact) {
+        window.__clearMobileCompact();
+      }
+      return;
+    }
     if (document.body.classList.contains("msearch-input") && window.__exitMobileSearchInput) {
       window.__exitMobileSearchInput({ skipFlip: true });
     }
@@ -2743,11 +2845,13 @@
     }
   };
   window.addEventListener("resize", function () {
-    if (document.documentElement.clientWidth > 900 &&
-        (document.body.classList.contains("msearch-browse") || document.body.classList.contains("msearch-results"))) {
-      var wasBrowse = $("app") && $("app").dataset.view === "search-browse";
-      clearMobileSearchState();
-      if (wasBrowse) goHome();
+    if (document.documentElement.clientWidth > 900) {
+      if (window.__clearMobileCompact) window.__clearMobileCompact();
+      if (document.body.classList.contains("msearch-browse") || document.body.classList.contains("msearch-results")) {
+        var wasBrowse = $("app") && $("app").dataset.view === "search-browse";
+        clearMobileSearchState();
+        if (wasBrowse) goHome();
+      }
     }
   });
 

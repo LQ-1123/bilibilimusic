@@ -3,8 +3,11 @@
         data-rgenre="{{ c.key }}" data-name="{{ c.name }}"
         data-hue="{{ c.hue }}" data-count="{{ c.count }}"
         data-covers="{{ c.covers }}" onclick="openSearchCategory(this)">
-  {% if c.cover %}<img class="msb-cat-art" src="{{ c.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+  {% if c.cover %}<img class="msb-cat-art" src="{{ c.cover }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% endif %}
   <span class="msb-cat-scrim" aria-hidden="true"></span>
-  <span class="msb-cat-lbl">{{ c.name }}</span>
+  <span class="msb-cat-info">
+    <span class="msb-cat-lbl">{{ c.name }}</span>
+    <span class="msb-cat-ct">{{ c.count_text }}</span>
+  </span>
 </button>
 {% endfor %}

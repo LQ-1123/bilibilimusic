@@ -3,8 +3,18 @@
 
 <section class="view" id="view-home">
 
-  <!-- 空 hero：纯氛围渐变载体（无文字内容） -->
+  <!-- 空 hero：桌面端保留，移动端由宽松页首替代 -->
   <div class="hero sec-hero" aria-hidden="true"></div>
+
+  <header class="m-home-head">
+    <h1 class="m-hero-title">主页</h1>
+    <button type="button" class="m-avatar-btn" id="m-avatar-btn" aria-label="账号与外观设置" aria-expanded="false">
+      {% if user is defined and user.face %}
+      <img src="{{ user.face }}" alt="{{ user.uname or '账号' }}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+      {% endif %}
+      <span class="m-avatar-fb">{% if user is defined and user.uname and user.uname != '已登录' %}{{ user.uname[:1] }}{% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{% endif %}</span>
+    </button>
+  </header>
 
   <div class="sec sec-recpl">
     <div class="sec-head"><h2>推荐歌单</h2></div>
@@ -184,9 +194,20 @@
 
 <section class="view" id="view-search-browse">
   <header class="msb-head">
-    <h1>搜索</h1>
+    <h1>探索与分类</h1>
   </header>
-  <h2 class="msb-sec-title">浏览分类</h2>
+  <h2 class="msb-sec-title">热门搜索</h2>
+  <div class="msb-tags" id="msb-tags">
+    <button type="button" class="msb-tag" data-tag="陶喆" onclick="searchTag(this)">陶喆</button>
+    <button type="button" class="msb-tag" data-tag="方大同" onclick="searchTag(this)">方大同</button>
+    <button type="button" class="msb-tag" data-tag="周杰伦" onclick="searchTag(this)">周杰伦</button>
+    <button type="button" class="msb-tag" data-tag="陈奕迅" onclick="searchTag(this)">陈奕迅</button>
+    <button type="button" class="msb-tag" data-tag="CityPop" onclick="searchTag(this)">CityPop</button>
+    <button type="button" class="msb-tag" data-tag="Hi-Res" onclick="searchTag(this)">Hi-Res</button>
+    <button type="button" class="msb-tag" data-tag="R&B" onclick="searchTag(this)">R&amp;B</button>
+    <button type="button" class="msb-tag" data-tag="黑人福音" onclick="searchTag(this)">黑人福音</button>
+  </div>
+  <h2 class="msb-sec-title">全部曲风与歌单</h2>
   <div class="msb-grid" id="msb-cats"
        hx-get="/partials/search-categories"
        hx-trigger="load, recsChanged from:body"
@@ -220,18 +241,18 @@
   <!-- v2.3：手机端不再展示听歌统计卡（统计集中在电脑端「播放历史」页） -->
   <div class="acct-rows">
     {% if not logged_in %}
-    <button class="acct-row" type="button" onclick="openLogin()"><span>◐</span>登录 B 站账号</button>
+    <button class="acct-row" type="button" onclick="openLogin()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>登录 B 站账号</span></button>
     {% else %}
-    <button class="acct-row" type="button" onclick="syncNow()"><span>⇅</span>同步 B 站收藏夹</button>
-    <button class="acct-row" type="button" onclick="document.getElementById('btn-export').click()"><span>⤴</span>导出歌单链接</button>
+    <button class="acct-row" type="button" onclick="syncNow()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lib-sync"/></svg><span>同步 B 站收藏夹</span></button>
+    <button class="acct-row" type="button" onclick="document.getElementById('btn-export').click()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M12 3l-4.5 4.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>导出歌单链接</span></button>
     {% endif %}
-    <button class="acct-row" type="button" onclick="cycleTheme()"><span>◐</span><span id="acct-theme-label">外观 · 自动</span></button>
+    <button class="acct-row" type="button" onclick="cycleTheme()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2"/></svg><span id="acct-theme-label">外观 · 自动</span></button>
     {% include "partials/crossfade_setting.html" %}
-    <button class="acct-row hidden" type="button" id="acct-battery" onclick="requestBatteryWhitelist()"><span>⚡</span><span>防卡顿 · 加入电池白名单</span></button>
-    <button class="acct-row" type="button" onclick="clearListenCache()"><span>◇</span><span id="acct-cache-label" class="cache-label">听歌缓存</span></button>
+    <button class="acct-row hidden" type="button" id="acct-battery" onclick="requestBatteryWhitelist()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>防卡顿 · 加入电池白名单</span></button>
+    <button class="acct-row" type="button" onclick="clearListenCache()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg><span id="acct-cache-label" class="cache-label">听歌缓存</span></button>
     {% if logged_in %}
     <!-- #41：手机端账号页补上「退出登录」（原来只在桌面侧栏的用户弹层里） -->
-    <button class="acct-row danger" type="button" onclick="logoutNow()"><span>⏻</span>退出登录</button>
+    <button class="acct-row danger" type="button" onclick="logoutNow()"><svg class="acct-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>退出登录</span></button>
     {% endif %}
   </div>
 </section>

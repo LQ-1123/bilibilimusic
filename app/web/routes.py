@@ -179,7 +179,7 @@ async def home(request: Request):
             },
         )
     _, total = _playlist_cards()
-    recent = [_song_ctx(s) for s in library.list_songs()[:8]]
+    recent = [_song_ctx(s) for s in library.list_songs()[:12]]
     try:
         rec_count = len(recs.list_items())
     except Exception:
@@ -375,7 +375,7 @@ async def rec_playlists_partial(request: Request):
             return [i["cover_url"] for i in items[:4]]
         return [i.cover_url for i in items[:4]]
 
-    daily = recs.daily_items()
+    daily = recs.daily_items(n=16)
     cards = [{
         "key": "daily", "name": "每日精选",
         "count": len(daily), "hue": 340, "covers": _covers(daily),
@@ -439,7 +439,7 @@ async def rec_genre_tracks_partial(request: Request, genre: str = "daily", layou
     if gate:
         return gate
     if genre == "daily":
-        rows = recs.daily_items()
+        rows = recs.daily_items(n=16)
         ctx_items = [
             {
                 "bvid": i.bvid, "title": i.title, "artist": i.artist,
@@ -673,7 +673,7 @@ def recent_partial(request: Request):
     gate = _login_redirect(request)
     if gate:
         return gate
-    recent = [_song_ctx(s) for s in library.list_songs()[:8]]
+    recent = [_song_ctx(s) for s in library.list_songs()[:12]]
     return templates.TemplateResponse(request, "partials/recent_rack.html", {"recent": recent})
 
 
@@ -1062,43 +1062,85 @@ async def web_import(
 
 
 SEARCH_CATEGORIES: list[dict[str, object]] = [
-    {"key": "华语流行", "name": "华语流行", "hue": 344, "bg": "linear-gradient(140deg, #ff5d85 0%, #f03264 100%)"},
-    {"key": "rank", "name": "B站热歌榜", "hue": 352, "bg": "linear-gradient(140deg, #fa2d48 0%, #c81d46 100%)"},
-    {"key": "hiphop", "name": "嘻哈 / 说唱", "hue": 222, "bg": "linear-gradient(140deg, #5e97f6 0%, #2f6ce0 100%)"},
-    {"key": "R&B", "name": "R&B", "hue": 266, "bg": "linear-gradient(140deg, #a67ef2 0%, #7348cf 100%)"},
-    {"key": "摇滚金属", "name": "摇滚金属", "hue": 10, "bg": "linear-gradient(140deg, #ff5436 0%, #bd2216 100%)"},
-    {"key": "古风", "name": "古风", "hue": 190, "bg": "linear-gradient(140deg, #32b4c9 0%, #1a788f 100%)"},
-    {"key": "静心", "name": "静心 / 助眠", "hue": 276, "bg": "linear-gradient(140deg, #742f96 0%, #41165e 100%)"},
-    {"key": "古典", "name": "古典", "hue": 34, "bg": "linear-gradient(140deg, #df9b56 0%, #9f5a1e 100%)"},
-    {"key": "蓝调", "name": "蓝调 / 爵士", "hue": 210, "bg": "linear-gradient(140deg, #4b82b5 0%, #264d75 100%)"},
-    {"key": "s-cover", "name": "热门翻唱", "hue": 320, "bg": "linear-gradient(140deg, #e855b5 0%, #ad247d 100%)"},
-    {"key": "s-piano", "name": "钢琴·纯音乐", "hue": 156, "bg": "linear-gradient(140deg, #27966e 0%, #135e43 100%)"},
-    {"key": "s-edm", "name": "电子舞曲", "hue": 245, "bg": "linear-gradient(140deg, #6559ee 0%, #372cb0 100%)"},
+    {"key": "daily", "name": "每日精选", "hue": 340, "bg": "linear-gradient(150deg, #27222b 0%, #16171d 100%)"},
+    {"key": "rank", "name": "B站热歌榜", "hue": 350, "bg": "linear-gradient(150deg, #2d2028 0%, #17171d 100%)"},
+    {"key": "华语流行", "name": "华语流行", "hue": 344, "bg": "linear-gradient(150deg, #2b212a 0%, #15161c 100%)"},
+    {"key": "R&B", "name": "R&B / Neo-Soul", "hue": 266, "bg": "linear-gradient(150deg, #252233 0%, #15161c 100%)"},
+    {"key": "摇滚金属", "name": "摇滚与金属", "hue": 10, "bg": "linear-gradient(150deg, #2c2120 0%, #15161c 100%)"},
+    {"key": "nl3", "name": "音乐区·新上架", "hue": 205, "bg": "linear-gradient(150deg, #1f2731 0%, #15161c 100%)"},
+    {"key": "s-cover", "name": "热门翻唱", "hue": 320, "bg": "linear-gradient(150deg, #2b212c 0%, #15161c 100%)"},
+    {"key": "s-jazz", "name": "爵士电台", "hue": 210, "bg": "linear-gradient(150deg, #202732 0%, #15161c 100%)"},
+    {"key": "hiphop", "name": "嘻哈 / 说唱", "hue": 222, "bg": "linear-gradient(150deg, #212533 0%, #15161c 100%)"},
+    {"key": "s-guitar", "name": "吉他弹唱", "hue": 28, "bg": "linear-gradient(150deg, #2a241f 0%, #15161c 100%)"},
+    {"key": "古风", "name": "国风 / 古风", "hue": 190, "bg": "linear-gradient(150deg, #1e292c 0%, #15161c 100%)"},
+    {"key": "s-piano", "name": "钢琴·纯音乐", "hue": 156, "bg": "linear-gradient(150deg, #1e2a26 0%, #15161c 100%)"},
+    {"key": "s-edm", "name": "电子舞曲", "hue": 245, "bg": "linear-gradient(150deg, #232234 0%, #15161c 100%)"},
+    {"key": "古典", "name": "古典与交响", "hue": 34, "bg": "linear-gradient(150deg, #2a251f 0%, #15161c 100%)"},
 ]
 
 
 @router.get("/partials/search-categories", response_class=HTMLResponse)
 async def search_categories_partial(request: Request):
-    """Mobile search browse category grid built without blocking on external requests."""
+    """Mobile search browse category grid with concurrent cache-warming fallback for covers."""
     gate = _login_redirect(request)
     if gate:
         return gate
+    bili = getattr(request.state, "bili", None)
+    daily_cache: list = []
+    zone_items: dict[str, list[dict]] = {}
+    pool_map: dict[str, list] = {}
+    genre_items: dict[str, list[dict]] = {}
+    pending: list[tuple[str, str, object]] = []
+
+    for spec in SEARCH_CATEGORIES:
+        key = str(spec["key"])
+        if key == "daily":
+            daily_cache = recs.daily_items(n=16)
+        elif zone.is_zone_key(key):
+            cached = zone.peek_cached(key)
+            if cached:
+                zone_items[key] = cached
+            elif bili is not None:
+                pending.append(("zone", key, zone.items_for(bili, key)))
+        else:
+            pool = recs.list_items(genre=key, limit=30)
+            pool_map[key] = pool
+            if not any(i.cover_url for i in pool[:4]):
+                cached = zone.peek_cached(f"genre:{key}")
+                if cached:
+                    genre_items[key] = cached
+                elif bili is not None:
+                    pending.append(("genre", key, zone.genre_items(bili, key)))
+
+    if pending:
+        fetched = await asyncio.gather(*(c for _, _, c in pending), return_exceptions=True)
+        for (kind, key, _), res in zip(pending, fetched):
+            rows = res if isinstance(res, list) else []
+            if kind == "zone":
+                zone_items[key] = rows
+            else:
+                genre_items[key] = rows
+
     cats = []
     for spec in SEARCH_CATEGORIES:
         key = str(spec["key"])
-        if zone.is_zone_key(key):
-            cached = zone.peek_cached(key)
-            covers = [i["cover_url"] for i in cached[:4] if i.get("cover_url")]
-            count: int | str = len(cached) if cached else "实时"
+        if key == "daily":
+            covers = [i.cover_url for i in daily_cache[:4] if i.cover_url]
+            count: int | str = len(daily_cache) if daily_cache else "实时"
+        elif zone.is_zone_key(key):
+            rows = zone_items.get(key, [])
+            covers = [i["cover_url"] for i in rows[:4] if i.get("cover_url")]
+            count = len(rows) if rows else "实时"
         else:
-            pool = recs.list_items(genre=key, limit=30)
+            pool = pool_map.get(key, [])
             covers = [i.cover_url for i in pool[:4] if i.cover_url]
             if not covers:
-                cached = zone.peek_cached(f"genre:{key}")
-                covers = [i["cover_url"] for i in cached[:4] if i.get("cover_url")]
-                count = len(cached) if cached else "实时"
+                rows = genre_items.get(key, [])
+                covers = [i["cover_url"] for i in rows[:4] if i.get("cover_url")]
+                count = len(rows) if rows else "实时"
             else:
                 count = len(pool)
+        count_text = f"{count} 首" if isinstance(count, int) and count > 0 else "实时推荐"
         cats.append({
             "key": key,
             "name": spec["name"],
@@ -1107,6 +1149,7 @@ async def search_categories_partial(request: Request):
             "cover": covers[0] if covers else "",
             "covers": "|".join(covers),
             "count": count,
+            "count_text": count_text,
         })
     return templates.TemplateResponse(
         request, "partials/search_categories.html", {"categories": cats}
