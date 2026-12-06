@@ -2073,6 +2073,10 @@
     if (!panel || panel.classList.contains("hidden")) return;
     openLyricsForCurrent();
   };
+  window.__prepareLyricsOpen = function () {
+    openLyricsForCurrent();
+    if (window.__syncLyProgress) window.__syncLyProgress();
+  };
   $("btn-lyrics").addEventListener("click", window.toggleLyrics);
   $("btn-lyrics-close").addEventListener("click", function () {
     if (window.__hidePanel) __hidePanel($("lyrics-panel"));

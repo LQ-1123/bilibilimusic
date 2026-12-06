@@ -177,6 +177,7 @@ class SyncService:
         await self._drain_unfav()  # 先清「取消收藏失败」的欠账，再对账
         playlists.ensure_default()
         state.adopted = await playlists.adopt_folders(self.bili)
+        library.ensure_playlist_links()
         folders_all = await self.bili.list_library_folders(refresh=True)
         by_id = {f["id"]: f for f in folders_all}
         state.folders = len(folders_all)
@@ -218,35 +219,54 @@ class SyncService:
                     contents.setdefault(v["bvid"], (int(v.get("aid") or 0), f["id"]))
             plans.append((p, ids, live, contents))
 
-        global_at: dict[str, int] = {}  # bvid → 所在夹（任一歌单）
-        folder_owner: dict[int, Playlist] = {}
-        for p, _ids, live, cts in plans:
-            for f in live:
-                folder_owner.setdefault(f["id"], p)
+        bvid_to_live_owners: dict[str, list[tuple[Playlist, int]]] = {}
+        for p, _ids, _live, cts in plans:
             for bvid, (_aid, fid) in cts.items():
-                global_at.setdefault(bvid, fid)
+                bvid_to_live_owners.setdefault(bvid, []).append((p, fid))
 
         # 「已在本地」按全量行判断（only_collected=False）：合集容器里只有未收藏
         # 子作品的视频也算已导入，否则对账会把它们反复提交导入（v0.5.0 修复）。
-        # local 遍历用列表而非 bvid 映射——同视频多个分 P 行都要参与删除/转移。
         all_songs = library.list_songs(limit=5000, only_collected=False)
-        all_bvids = {s.bvid for s in all_songs}
+        songs_by_bvid: dict[str, list] = {}
+        songs_by_id: dict[int, object] = {}
+        for s in all_songs:
+            songs_by_bvid.setdefault(s.bvid, []).append(s)
+            if s.id is not None:
+                songs_by_id[s.id] = s
+
+        memberships_changed = False
+        submitted_this_pass: set[str] = set()
 
         for p, ids, live, contents in plans:
             pid = p.id or 0
-            local = [s for s in all_songs if s.playlist_id == pid]
+            links = {
+                lk.song_id: lk
+                for lk in library.list_playlist_links(playlist_id=pid)
+            }
+            local_ids = list(links.keys())
 
             # 夹级删除：配置过夹池的歌单，夹在 B 站侧全部消失 → 删歌单随夹走。
-            # 歌还在另一歌单夹里的随收藏转移过去（B 站删夹不会转移收藏，这里
-            # 只处理同一视频被收藏进多个夹的存量）；默认歌单兜底保留、清空夹池。
+            # 歌还在另一歌单夹里的保留其在另一歌单的归属；默认歌单兜底保留、清空夹池。
             if healthy and ids and not live:
-                for s in local:
-                    fid = global_at.get(s.bvid)
-                    owner = folder_owner.get(fid) if fid is not None else None
-                    if owner is not None and (owner.id or 0) != pid:
-                        library.update_playlist(s.id, owner.id or 0)
-                        library.update_fav_folder(s.id, fid or 0)
-                    elif library.delete_song(s.id, self.files):
+                for song_id in local_ids:
+                    library.remove_song_from_playlist(song_id, pid)
+                    s = songs_by_id.get(song_id)
+                    if s is None:
+                        continue
+                    other_live = next(
+                        (
+                            (op, ofid)
+                            for op, ofid in bvid_to_live_owners.get(s.bvid, [])
+                            if (op.id or 0) != pid
+                        ),
+                        None,
+                    )
+                    if other_live is not None:
+                        library.set_playlist_fav_folder(s.id, other_live[0].id or 0, other_live[1])
+                        continue
+                    if library.list_playlist_links(song_id=s.id):
+                        continue
+                    if library.delete_song(s.id, self.files):
                         state.removed += 1
                 if p.name == playlists.DEFAULT_NAME:
                     playlists.set_folder_ids(pid, [])
@@ -255,55 +275,72 @@ class SyncService:
                     state.dropped += 1
                 continue
 
-            # 回填 fav_folder_id
-            for s in local:
-                hit = contents.get(s.bvid)
-                if hit and s.fav_folder_id != hit[1]:
-                    library.update_fav_folder(s.id, hit[1])
-                    state.backfilled += 1
-
-            # 拉取：夹里有、本地全库没有 → 导入流水线（轮询期间未完成的不重复提交）
+            # 夹内视频对账：已在本地且 collected → 关联入该歌单并回填 fav_folder_id；
+            # 本地全库完全没有 → 导入流水线。
             for bvid, (_aid, folder_id) in contents.items():
-                if bvid in all_bvids or bvid in self._pull_suppressed:
+                existing_rows = songs_by_bvid.get(bvid)
+                if existing_rows:
+                    for s in existing_rows:
+                        if not s.collected or s.id is None:
+                            continue
+                        lk = links.get(s.id)
+                        if lk is None:
+                            library.add_song_to_playlist(s.id, pid, fav_folder_id=folder_id)
+                            state.backfilled += 1
+                            memberships_changed = True
+                        elif lk.fav_folder_id != folder_id:
+                            library.set_playlist_fav_folder(s.id, pid, folder_id)
+                            state.backfilled += 1
+                    continue
+                if bvid in self._pull_suppressed or bvid in submitted_this_pass:
                     continue
                 if now - self._recent_pulls.get(bvid, 0.0) < _PULL_TTL:
                     continue
+                submitted_this_pass.add(bvid)
                 self._recent_pulls[bvid] = now
                 self.importer.submit_bvid(bvid, fav_folder_id=folder_id, playlist_id=pid)
                 state.pulled += 1
 
-            # 删除 / 转移 / 推送：夹里消失的歌
-            for s in local:
-                if s.bvid in contents:
+            # 删除 / 脱离当前歌单 / 推送：本地属于该歌单但 B 站该夹里没有的歌
+            for song_id, lk in list(links.items()):
+                s = songs_by_id.get(song_id)
+                if s is None or s.bvid in contents:
                     continue
-                fid = global_at.get(s.bvid)
-                owner = folder_owner.get(fid) if fid is not None else None
-                if owner is not None and (owner.id or 0) != pid:
-                    # B 站侧把收藏移进了另一歌单的夹：歌随收藏转移歌单
-                    library.update_playlist(s.id, owner.id or 0)
-                    library.update_fav_folder(s.id, fid or 0)
-                    continue
-                if s.fav_folder_id and healthy:
-                    # 记录过收藏位置却消失：B 站侧已取消收藏/夹被删。
-                    # 夹还在时先回查单曲确认缺席（排除「对账拉清单后才收藏」的
-                    # 窗口期误删，核实失败保守跳过）；夹已消失则收藏随夹没了。
-                    if s.fav_folder_id in by_id:
+                lk_fid = lk.fav_folder_id or 0
+                if lk_fid and healthy:
+                    # 记录过该夹的收藏位置却消失：B 站侧已从该夹移除或夹被删。
+                    if lk_fid in by_id:
                         await asyncio.sleep(random.uniform(*_VERIFY_INTERVAL))
                         aid = s.aid or (await self.bili.bvid_to_aid(s.bvid) or 0)
                         if not aid:
                             state.failures.append({"bvid": s.bvid, "error": "视频已下架，无法核实收藏状态，保留本地"})
                             continue
                         try:
-                            if await self.bili.find_in_folder(s.fav_folder_id, aid):
+                            if await self.bili.find_in_folder(lk_fid, aid):
                                 continue
                         except BiliApiError:
                             continue  # 核实不了：本轮不删，下轮再判
+                    library.remove_song_from_playlist(s.id, pid)
+                    memberships_changed = True
+                    other_live = next(
+                        (
+                            (op, ofid)
+                            for op, ofid in bvid_to_live_owners.get(s.bvid, [])
+                            if (op.id or 0) != pid
+                        ),
+                        None,
+                    )
+                    if other_live is not None:
+                        library.set_playlist_fav_folder(s.id, other_live[0].id or 0, other_live[1])
+                        continue
+                    if library.list_playlist_links(song_id=s.id):
+                        continue
                     if library.delete_song(s.id, self.files):
                         state.removed += 1
                     continue
                 if not live:
                     continue  # 没有可用的夹池（接口异常/新歌单未建夹）：不推送
-                # 从未收藏过（fav_folder_id=0）：本地新增/转移中 → 补收藏（频控）
+                # 该歌单下从未收藏成功（fav_folder_id=0）：补收藏进该歌单的夹（频控）
                 aid = s.aid
                 if not aid:
                     aid = await self.bili.bvid_to_aid(s.bvid) or 0
@@ -316,7 +353,7 @@ class SyncService:
                     folder_id = await self.bili.favorite_into(
                         aid, ids, playlists.next_title_maker(p.name)
                     )
-                    library.update_fav_folder(s.id, folder_id)
+                    library.set_playlist_fav_folder(s.id, pid, folder_id)
                     if folder_id not in ids:  # 溢出/懒建的新夹记入夹池
                         ids.append(folder_id)
                         playlists.set_folder_ids(pid, ids)
@@ -328,7 +365,7 @@ class SyncService:
         # 全量对账后的夹数量快照：心跳据此判断 B 站侧是否有新变动
         folders_now = await self.bili.list_library_folders(refresh=True)
         self._folder_counts = {f["id"]: f["count"] for f in folders_now}
-        if state.removed or state.dropped:  # SSE：B 站侧变动已落到本地，推前端刷新
+        if state.removed or state.dropped or memberships_changed:  # SSE：B 站侧变动已落到本地，推前端刷新
             events.publish(context_mid(), "libraryChanged")
-        if state.dropped:
+        if state.dropped or state.adopted or memberships_changed:
             events.publish(context_mid(), "playlistsChanged")

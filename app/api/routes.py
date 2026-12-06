@@ -575,17 +575,22 @@ async def uncollect_song_api(song_id: int, request: Request) -> dict:
         if not library.uncollect_song(song_id):
             raise HTTPException(status_code=404, detail="歌曲不存在")
     else:
+        fids = library.song_fav_folders(song_id)
         if not library.delete_song(song_id, request.state.files):
             raise HTTPException(status_code=404, detail="歌曲不存在")
         bili: BiliClient = request.state.bili
         if song.aid:
-            try:
-                if song.fav_folder_id:
-                    await bili.unfavorite_song(song.aid, folder_id=song.fav_folder_id)
-                else:
+            if fids:
+                for fid in fids:
+                    try:
+                        await bili.unfavorite_song(song.aid, folder_id=fid)
+                    except BiliApiError:
+                        pass
+            else:
+                try:
                     asyncio.create_task(bili.unfavorite_song(song.aid))  # 旧数据：后台有界查找
-            except BiliApiError:
-                pass
+                except BiliApiError:
+                    pass
     return {"ok": True}
 
 
@@ -602,18 +607,23 @@ async def delete_song_api(
         library.uncollect_bvid_rows(song.bvid, album.id or 0)
         asyncio.create_task(_remove_series_song_from_bili(request, song))
         return {"ok": True}
+    fids = library.song_fav_folders(song_id)
     if not library.delete_song(song_id, files):
         raise HTTPException(status_code=404, detail="歌曲不存在")
     # 删歌即取消收藏（夹池强关联曲库）；失败不影响本地删除
     bili: BiliClient = request.state.bili
     if song.aid:
-        try:
-            if song.fav_folder_id:
-                await bili.unfavorite_song(song.aid, folder_id=song.fav_folder_id)
-            else:
+        if fids:
+            for fid in fids:
+                try:
+                    await bili.unfavorite_song(song.aid, folder_id=fid)
+                except BiliApiError:
+                    pass
+        else:
+            try:
                 asyncio.create_task(bili.unfavorite_song(song.aid))  # 旧数据：后台有界查找
-        except BiliApiError:
-            pass
+            except BiliApiError:
+                pass
     return {"ok": True}
 
 

@@ -11,7 +11,7 @@ def utc_now() -> datetime:
 
 
 class Playlist(SQLModel, table=True):
-    """歌单：每个歌单对应 B 站账号下的公开收藏夹「bilimusic- <歌单名>」。
+    """歌单：每个歌单对应 B 站账号下的公开收藏夹「bilimusic-<歌单名>」。
 
     folder_ids 为 JSON 数组文本：[主夹 media_id, 溢出夹…]；
     主夹名随歌单改名同步更新，溢出夹在主夹满 2000 条后自动创建。
@@ -20,6 +20,17 @@ class Playlist(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(unique=True)
     folder_ids: str = "[]"
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class PlaylistSong(SQLModel, table=True):
+    """歌单 ⇆ 歌曲多对多关联：B 站支持同一视频同时放入多个 bilimusic-* 收藏夹。"""
+
+    __table_args__ = (UniqueConstraint("playlist_id", "song_id", name="uq_playlist_song"),)
+    id: int | None = Field(default=None, primary_key=True)
+    playlist_id: int = Field(index=True)
+    song_id: int = Field(index=True)
+    fav_folder_id: int = 0  # 该歌单对应的 B 站收藏夹 media_id；0 = 待推送
     created_at: datetime = Field(default_factory=utc_now)
 
 

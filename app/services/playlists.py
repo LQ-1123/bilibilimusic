@@ -1,8 +1,8 @@
-"""歌单 ⇆ 收藏夹：每个歌单对应 B 站账号下的公开收藏夹「bilimusic- <歌单名>」。
+"""歌单 ⇆ 收藏夹：每个歌单对应 B 站账号下的公开收藏夹「bilimusic-<歌单名>」。
 
 - 默认歌单「我的曲库」对应主夹「bilimusic」（历史溢出夹 bilimusic2… 也归它）
+- B 站支持一个视频同时放入多个收藏夹，因此一首歌可同时属于多个歌单
 - 歌单改名 → 收藏夹同步改名（首夹用新名，溢出夹追加编号）
-- 删歌 = 从所在夹取消收藏；收藏夹的 media_id 记在本地（Song.fav_folder_id）
 - 账号下未被认领的 bilimusic 系夹由同步自动收养为歌单（换设备即恢复歌单结构）
 """
 
@@ -12,6 +12,7 @@ import json
 from sqlmodel import select
 
 from app.bili.client import (
+    BiliApiError,
     BiliClient,
     FAV_FOLDER_NAME,
     _FOLDER_RE,
@@ -19,7 +20,7 @@ from app.bili.client import (
     playlist_folder_title,
     playlist_name_from_title,
 )
-from app.db.models import Playlist, Song
+from app.db.models import Playlist, PlaylistSong, Song
 from app.db.session import new_session
 from app.services import library
 
@@ -106,12 +107,12 @@ def ensure_default() -> Playlist:
 def _adopt_orphan_songs(default_id: int) -> None:
     with new_session() as session:
         orphans = session.exec(select(Song).where(Song.playlist_id == 0)).all()  # type: ignore[attr-defined]
-        if not orphans:
-            return
-        for song in orphans:
-            song.playlist_id = default_id
-            session.add(song)
-        session.commit()
+        if orphans:
+            for song in orphans:
+                song.playlist_id = default_id
+                session.add(song)
+            session.commit()
+    library.ensure_playlist_links()
 
 
 def folder_ids(p: Playlist) -> list[int]:
@@ -158,10 +159,10 @@ async def create(name: str, bili: BiliClient, folder_id: int = 0) -> Playlist:
 
 
 async def add_song(pid: int, song_id: int, bili: BiliClient) -> dict:
-    """把曲库内已有歌曲加入歌单（pid=0 → 默认歌单），并同步 B 站收藏转移。
+    """把曲库内已有歌曲加入歌单（pid=0 → 默认歌单），保留原有歌单归属（支持多歌单并存）。
 
-    DB 的 playlist_id 是归属唯一事实源；B 站侧先从原夹取消收藏（失败不阻塞，
-    后台同步会自愈），再收进目标歌单的夹组（满则溢出建夹）。
+    B 站允许同一视频同时加入多个收藏夹，因此不再从原收藏夹取消收藏；
+    只把该视频追加收藏进目标歌单的 `bilimusic-<歌单名>` 收藏夹。
     """
     song = library.get_song(song_id)
     if song is None:
@@ -172,34 +173,56 @@ async def add_song(pid: int, song_id: int, bili: BiliClient) -> dict:
             raise ValueError("歌单不存在")
     else:
         target = ensure_default()
-    if song.playlist_id == (target.id or 0):
-        return {"moved": False, "name": target.name}
+    target_pid = target.id or 0
+    library.ensure_playlist_links()
+    existing_links = library.list_playlist_links(playlist_id=target_pid, song_id=song_id)
+    if existing_links or song.playlist_id == target_pid:
+        if not existing_links:
+            library.add_song_to_playlist(song_id, target_pid, song.fav_folder_id)
+        return {"moved": False, "added": False, "name": target.name}
 
-    old_folder = song.fav_folder_id or 0
-    # 先标记「转移中」（清零 fav_folder_id）：后台对账不会再把它当 B 站侧
-    # 取消收藏而误删，而是视为待推送；收藏成功后回填新夹 id。
-    library.clear_fav_folder(song.id)
-    if old_folder:
-        try:
-            aid0 = song.aid or (await bili.bvid_to_aid(song.bvid) or 0)
-            if aid0:
-                await bili.unfavorite_song(aid0, old_folder)
-        except Exception:  # noqa: BLE001  收藏转移失败不阻塞归属更新，后台同步自愈
-            pass
+    # 先写待推送关联（fav_folder_id=0），若 B 站接口暂时失败，同步对账会自动补收藏
+    library.add_song_to_playlist(song_id, target_pid, fav_folder_id=0)
 
     aid = song.aid or (await bili.bvid_to_aid(song.bvid) or 0)
+    if aid and not song.aid:
+        library.update_aid(song.id, aid)
     folder_id = 0
     if aid:
         ids = folder_ids(target)
+        if not ids and target.name != DEFAULT_NAME:
+            fid_new = await bili.create_fav_folder(playlist_folder_title(target.name))
+            ids = [fid_new]
+            set_folder_ids(target_pid, ids)
         folder_id = (
             await bili.favorite_into(aid, ids, next_title_maker(target.name))
             if ids
             else await bili.favorite_song(aid)  # 默认夹池（含收养）
         )
-    library.update_playlist(song.id, target.id or 0)
     if folder_id:
-        library.update_fav_folder(song.id, folder_id)
-    return {"moved": True, "name": target.name}
+        library.set_playlist_fav_folder(song.id, target_pid, folder_id)
+        cur_ids = folder_ids(target)
+        if folder_id not in cur_ids:
+            set_folder_ids(target_pid, [*cur_ids, folder_id])
+    return {"moved": True, "added": True, "name": target.name}
+
+
+async def remove_song(pid: int, song_id: int, bili: BiliClient) -> dict:
+    """仅从指定歌单移除歌曲，并只取消该歌单对应 B 站收藏夹内的收藏（不影响其他歌单）。"""
+    song = library.get_song(song_id)
+    if song is None:
+        raise ValueError("歌曲不存在")
+    target = get_playlist(pid) if pid else ensure_default()
+    if target is None:
+        raise ValueError("歌单不存在")
+    target_pid = target.id or 0
+    removed_fid = library.remove_song_from_playlist(song_id, target_pid)
+    if song.aid and removed_fid:
+        try:
+            await bili.unfavorite_song(song.aid, folder_id=removed_fid)
+        except Exception:  # noqa: BLE001
+            pass
+    return {"removed": True, "name": target.name}
 
 
 async def rename(pid: int, new_name: str, bili: BiliClient) -> None:
@@ -244,17 +267,39 @@ async def delete(pid: int, bili: BiliClient) -> dict:
     _move_jobs.add(pid)
     try:
         default = ensure_default()
+        default_id = default.id or 0
         ids = folder_ids(row)
         songs = library.list_songs(limit=5000, playlist_id=pid)
 
-        # 本地立即解放：歌曲归入默认歌单、清零收藏位置（转移中标记），歌单行删除
+        # 删除该歌单的关联边：仍属于其他歌单的歌直接保留；仅在当前歌单的歌解放入默认歌单
+        to_transfer: list[int] = []
         with new_session() as session:
+            links_del = session.exec(select(PlaylistSong).where(PlaylistSong.playlist_id == pid)).all()
+            for lk in links_del:
+                session.delete(lk)
+            session.flush()
             for s in songs:
+                if s.id is None:
+                    continue
+                other = session.exec(
+                    select(PlaylistSong)
+                    .where(PlaylistSong.song_id == s.id)
+                    .order_by(PlaylistSong.id)
+                ).first()
                 dbrow = session.get(Song, s.id)
-                if dbrow is not None:
-                    dbrow.playlist_id = default.id or 0
+                if dbrow is None:
+                    continue
+                if other is not None:
+                    if dbrow.playlist_id == pid:
+                        dbrow.playlist_id = other.playlist_id
+                        dbrow.fav_folder_id = other.fav_folder_id
+                        session.add(dbrow)
+                else:
+                    dbrow.playlist_id = default_id
                     dbrow.fav_folder_id = 0
                     session.add(dbrow)
+                    session.add(PlaylistSong(playlist_id=default_id, song_id=s.id, fav_folder_id=0))
+                    to_transfer.append(s.id)
             folder_row = session.get(Playlist, pid)
             if folder_row is not None:
                 session.delete(folder_row)
@@ -268,9 +313,9 @@ async def delete(pid: int, bili: BiliClient) -> dict:
                 pass  # 夹可能已被手动删除
 
         # 后台把歌曲的收藏逐首转移进默认池（频控），不阻塞删除响应
-        if songs:
-            asyncio.create_task(_transfer_favorites(bili, [s.id for s in songs]))
-        return {"moved": len(songs), "folders": len(ids)}
+        if to_transfer:
+            asyncio.create_task(_transfer_favorites(bili, to_transfer))
+        return {"moved": len(to_transfer), "folders": len(ids)}
     finally:
         _move_jobs.discard(pid)
 
@@ -304,8 +349,10 @@ async def adopt_folders(bili: BiliClient) -> int:
     """
     ensure_default()
     folders = await bili.list_library_folders()
+    existing_pls = list_playlists()
+    by_name = {p.name.strip(): p for p in existing_pls}
     known: set[int] = set()
-    for p in list_playlists():
+    for p in existing_pls:
         known |= set(folder_ids(p))
 
     adopted = 0
@@ -316,11 +363,21 @@ async def adopt_folders(bili: BiliClient) -> int:
             continue
         name = playlist_name_from_title(f["title"])
         if name:
+            existing_pl = by_name.get(name.strip())
+            if existing_pl is not None:
+                cur = folder_ids(existing_pl)
+                if f["id"] not in cur:
+                    set_folder_ids(existing_pl.id or 0, [*cur, f["id"]])
+                    adopted += 1
+                known.add(f["id"])
+                continue
             try:
-                await create(name, bili, folder_id=f["id"])
+                created = await create(name, bili, folder_id=f["id"])
+                by_name[created.name.strip()] = created
+                known.add(f["id"])
                 adopted += 1
             except ValueError:
-                continue  # 同名歌单已存在（夹被重复收养的极端情况）
+                continue  # 同名歌单已存在
         elif f["title"].strip().lower() == FAV_FOLDER_NAME:
             if f["id"] not in default_ids:
                 default_ids.insert(0, f["id"])

@@ -155,11 +155,18 @@ class ImportService:
 
         info = await self.bili.get_video_info(ref)
 
-        # 已入库直接复用
+        # 已入库直接复用（若指定了歌单，则追加加入该歌单）
         with new_session() as session:
             existing = session.exec(select(Song).where(Song.bvid == info.bvid, Song.cid == info.cid)).first()
             existing_id = existing.id if existing else None
         if existing_id:
+            target_pid = self._task_playlist.pop(task_id, 0)
+            if target_pid:
+                try:
+                    await playlists.add_song(target_pid, existing_id, self.bili)
+                    events.publish(context_mid(), "playlistsChanged")
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("复用歌曲加入歌单失败 %s: %s", info.bvid, exc)
             self._update(task_id, status="ready", progress=100, song_id=existing_id,
                          error=None)
             return
@@ -240,15 +247,17 @@ class ImportService:
             self._update(task_id, status="failed", error="入库冲突，请重试")
             return
         song = library.get_song(song_id) or song  # 会话已关闭：换库里加载的干净实例
+        if not is_album and playlist_id and song.id is not None:
+            library.add_song_to_playlist(song.id, playlist_id, fav_folder_id=0)
         self._update(task_id, status="ready", progress=100, song_id=song_id)
         events.publish(context_mid(), "libraryChanged")  # SSE：前端免刷新即见
 
-        # 入库即收藏进歌单对应的收藏夹（bilimusic- <歌单名>）：尽力而为，失败不影响曲库状态。
+        # 入库即收藏进歌单对应的收藏夹（bilimusic-<歌单名>）：尽力而为，失败不影响曲库状态。
         # 同步拉取的歌已在夹内（_prefav），只记录夹 id 不重复收藏。
         prefav = self._prefav.pop(info.bvid, 0)
         try:
             if prefav:
-                library.update_fav_folder(song.id, prefav)
+                library.set_playlist_fav_folder(song.id, song.playlist_id or playlist_id, prefav)
             else:
                 await asyncio.sleep(random.uniform(0.3, 0.8))
                 await self._favorite(song)
@@ -274,7 +283,7 @@ class ImportService:
             )
         else:
             folder_id = await self.bili.favorite_song(song.aid)  # 默认夹池（含收养）
-        library.update_fav_folder(song.id, folder_id)
+        library.set_playlist_fav_folder(song.id, p.id or song.playlist_id or 0, folder_id)
 
     # ---- 系列（v0.5.0）----
 

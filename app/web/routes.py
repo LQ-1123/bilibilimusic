@@ -125,6 +125,9 @@ def _playlist_cards() -> tuple[list[dict], int]:
     pls = playlists.list_playlists()
     all_songs = library.list_songs(limit=10000)
     singles = [s for s in all_songs if not s.album_id]  # 收藏单曲（不含合集容器内的子作品）
+    links_by_song: dict[int, list[int]] = {}
+    for lk in library.list_playlist_links():
+        links_by_song.setdefault(lk.song_id, []).append(lk.playlist_id)
     with new_session() as session:
         album_count = session.exec(
             select(func.count()).select_from(Album)
@@ -133,14 +136,16 @@ def _playlist_cards() -> tuple[list[dict], int]:
     covers: dict[int, str] = {}  # 每歌单最新一首的封面（list_songs 新歌在前）
     newest_cover = ""
     for s in singles:
-        pid = s.playlist_id or 0
-        counts[pid] = counts.get(pid, 0) + 1
-        if pid not in covers:
-            url = song_out(s)["coverUrl"]
-            if url:
+        pids = links_by_song.get(s.id or 0) or ([s.playlist_id] if s.playlist_id else [0])
+        if s.playlist_id and s.playlist_id not in pids:
+            pids = [s.playlist_id, *pids]
+        url = song_out(s)["coverUrl"]
+        if url and not newest_cover:
+            newest_cover = url
+        for pid in pids:
+            counts[pid] = counts.get(pid, 0) + 1
+            if pid not in covers and url:
                 covers[pid] = url
-                if not newest_cover:
-                    newest_cover = url
     cards = [{
         "id": 0, "name": "全部歌曲", "count": len(singles) + album_count,
         "singles_count": len(singles), "albums_count": album_count,

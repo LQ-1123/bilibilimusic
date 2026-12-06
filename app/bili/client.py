@@ -32,12 +32,12 @@ _PASSPORT = "https://passport.bilibili.com"
 
 # 账号下的专用收藏夹池：入库自动收藏、导出即这些夹；曲库清单 = 夹池内容并集。
 # 命名规则：默认歌单「我的曲库」→ 主夹「bilimusic」（历史溢出 bilimusic2…）；
-# 普通歌单 → 「bilimusic- <歌单名>」（溢出追加编号）。
+# 普通歌单 → 「bilimusic-<歌单名>」（溢出追加编号；兼容历史「bilimusic- <歌单名>」）。
 # 歌单结构持久化在 B 站侧：换设备/换服务器登录后由同步自动收养重建。
 FAV_FOLDER_NAME = "bilimusic"
 _FOLDER_CAP = 2000  # B 站单个收藏夹条目上限
-_FOLDER_RE = re.compile(r"^bilimusic(?:(?P<num>\d+)|-(?P<name>.+))?$")
-_NAMED_RE = re.compile(r"^bilimusic-\s*(.+)$")
+_FOLDER_RE = re.compile(r"^bilimusic(?:(?P<num>\d+)|-(?P<name>.+))?$", re.IGNORECASE)
+_NAMED_RE = re.compile(r"^bilimusic-\s*(.+)$", re.IGNORECASE)
 _FOLDERS_TTL = 60  # 夹池缓存秒数；建夹/改删夹/登出时失效
 _UNFAV_SCAN_PAGES = 60  # 删歌时未知夹的有界扫描预算（页，20 条/页）
 
@@ -168,11 +168,11 @@ def next_folder_title(existing: list[str]) -> str:
 
 def playlist_folder_title(name: str) -> str:
     """歌单名 → 对应收藏夹名（B 站标题上限约 20 字，超长由接口报错提示）。"""
-    return f"bilimusic- {name.strip()}"
+    return f"bilimusic-{name.strip()}"
 
 
 def playlist_name_from_title(title: str) -> str | None:
-    """收藏夹名 → 歌单名；非「bilimusic- X」命名的夹返回 None。"""
+    """收藏夹名 → 歌单名；非「bilimusic-<歌单名>」（含历史「bilimusic- <歌单名>」）命名的夹返回 None。"""
     m = _NAMED_RE.match(title.strip())
     if not m:
         return None
@@ -738,7 +738,7 @@ class BiliClient:
                 "count": int(f.get("media_count") or 0),
             }
             for f in raw
-            if _FOLDER_RE.match(str(f.get("title") or "").strip().lower())
+            if _FOLDER_RE.match(str(f.get("title") or "").strip())
         ]
         folders.sort(key=lambda f: folder_sort_key(f["title"]))
         self._folders = (time.monotonic(), folders)

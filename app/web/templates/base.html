@@ -12,15 +12,15 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=309">
+  <link rel="stylesheet" href="/static/style.css?v=317">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=3" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=130" defer></script>
+  <script src="/static/app.js?v=131" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=142" defer></script>
-  <script src="/static/session-sync.js?v=24" defer></script>
+  <script src="/static/v3.js?v=146" defer></script>
+  <script src="/static/session-sync.js?v=29" defer></script>
   <script src="/static/back-stack.js?v=10" defer></script>
 </head>
 <body {% block bodyclass %}{% endblock %} data-auth="{{ '1' if logged_in else '0' }}" data-mid="{{ mid or '' }}">
@@ -230,7 +230,6 @@
         <span class="vol"><input id="vol" type="range" min="0" max="100" value="100" aria-label="音量"></span>
       </span>
     </div>
-    <em id="puck-title"></em><!-- #29：上滑串流时条子缩成球，歌名跟在小球下方 -->
   </footer>
 
   <div id="m-search-backdrop" hidden></div>

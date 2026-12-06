@@ -3,13 +3,17 @@
   {% for item in items %}
   {% if item.kind == 'album' %}
   <button type="button" class="mlib-card" data-album="{{ item.id }}" data-name="{{ item.title }}" onclick="openDetailFrom(this)" title="{{ item.title }}">
-    <span class="mlib-cov"><img src="{{ item.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+    <span class="alb-stack">
+      <span class="mlib-cov"><img src="{{ item.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="alb-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-lib-album"/></svg><span>专辑</span></span></span>
+    </span>
     <span class="mlib-t1">{{ item.title }}</span>
     <span class="mlib-t2">{{ item.artist }}</span>
   </button>
   {% else %}
   <button type="button" class="mlib-card" data-play="{{ item.id }}" title="{{ item.title }}">
-    <span class="mlib-cov"><img src="{{ item.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+    <span class="alb-stack">
+      <span class="mlib-cov"><img src="{{ item.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="alb-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-lib-album"/></svg><span>专辑</span></span></span>
+    </span>
     <span class="mlib-t1">{{ item.title }}</span>
     <span class="mlib-t2">{{ item.artist }}</span>
   </button>

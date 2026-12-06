@@ -24,6 +24,7 @@ class StubBili:
         self.aid_map = dict(aid_map or {})
         self.pushed = []
         self.created = []
+        self.unfavs = []
 
     async def list_library_folders(self, refresh=False):
         return self.folders
@@ -38,8 +39,11 @@ class StubBili:
         return self.aid_map.get(bvid)
 
     async def favorite_into(self, aid, ids, next_title=None):
-        self.pushed.append(aid)
+        self.pushed.append((aid, list(ids)))
         return ids[0]
+
+    async def unfavorite_song(self, aid, folder_id=None):
+        self.unfavs.append((aid, folder_id))
 
     async def create_fav_folder(self, title):
         fid = max((f["id"] for f in self.folders), default=0) + 1
@@ -108,7 +112,7 @@ async def test_reconcile_deletes_unfavorited_pulls_and_pushes(db_env):
     assert library.get_song(gone) is None
     assert library.get_song(kept) is not None
     assert library.get_song(fresh) is not None
-    assert bili.pushed == [303]  # 只有未收藏的本地歌被推送
+    assert bili.pushed == [(303, [1])]  # 只有未收藏的本地歌被推送
     assert importer.submitted == ["BV4new"]  # 夹里有、本地没有 → 拉取
     assert syncer._folder_counts == {1: 2}  # 对账后留下数量快照供心跳比对
 
@@ -210,3 +214,84 @@ async def test_reconcile_default_playlist_survives_when_main_folders_deleted(db_
     default_after = playlists.get_default()
     assert default_after is not None
     assert playlists.folder_ids(default_after) == []  # 夹池清空，等待懒建
+
+
+async def test_reconcile_multi_playlist_same_video_in_two_folders(db_env):
+    """同一视频在 B 站同时放入 bilimusic 和 bilimusic-粤语：两个播放列表都要看到它，且全部歌曲不重复计数。"""
+    from app.web.routes import _playlist_cards
+
+    files = db_env
+    default = playlists.ensure_default()
+    playlists.set_folder_ids(default.id, [1])
+    song_id = _add_song("BV1multi", fav=1, aid=888)
+    library.update_playlist(song_id, default.id)
+
+    bili = StubBili(
+        folders=[(1, "bilimusic"), (8, "bilimusic-粤语")],
+        contents={
+            1: [{"bvid": "BV1multi", "aid": 888}],
+            8: [{"bvid": "BV1multi", "aid": 888}],
+        },
+        in_folder=True,
+    )
+    importer = StubImporter()
+    syncer = _reconcile(files, bili, importer)
+
+    state = SyncState(id="test")
+    await syncer._reconcile(state)
+
+    assert importer.submitted == []  # 已在本地，不重复导入
+    cantonese = next(p for p in playlists.list_playlists() if p.name == "粤语")
+    assert [s.id for s in library.list_songs(playlist_id=default.id)] == [song_id]
+    assert [s.id for s in library.list_songs(playlist_id=cantonese.id)] == [song_id]
+
+    cards, total = _playlist_cards()
+    assert total == 1  # 全部歌曲去重计 1 首
+    by_name = {c["name"]: c["count"] for c in cards}
+    assert by_name["我的曲库"] == 1
+    assert by_name["粤语"] == 1
+
+
+async def test_playlists_add_song_keeps_original_playlist(db_env):
+    """把歌加入新播放列表时，不从原播放列表/主夹取消收藏，支持多歌单并存。"""
+    default = playlists.ensure_default()
+    playlists.set_folder_ids(default.id, [1])
+    cantonese = await playlists.create("粤语", None, folder_id=8)
+    song_id = _add_song("BV1keep", fav=1, aid=999)
+    library.update_playlist(song_id, default.id)
+
+    bili = StubBili(folders=[(1, "bilimusic"), (8, "bilimusic-粤语")])
+    res = await playlists.add_song(cantonese.id, song_id, bili)
+
+    assert res["added"] is True
+    assert bili.unfavs == []  # 不得从原收藏夹取消收藏
+    assert bili.pushed == [(999, [8])]
+    assert [s.id for s in library.list_songs(playlist_id=default.id)] == [song_id]
+    assert [s.id for s in library.list_songs(playlist_id=cantonese.id)] == [song_id]
+    assert library.song_fav_folders(song_id) == [1, 8]
+
+
+async def test_reconcile_removing_from_one_folder_keeps_song_in_other(db_env):
+    """B 站侧仅从 bilimusic-粤语 移出、主夹 bilimusic 保留时：仅退出粤语列表，不删本地歌曲。"""
+    files = db_env
+    default = playlists.ensure_default()
+    playlists.set_folder_ids(default.id, [1])
+    cantonese = await playlists.create("粤语", None, folder_id=8)
+    song_id = _add_song("BV1shared", fav=1, aid=555)
+    library.update_playlist(song_id, default.id)
+    library.add_song_to_playlist(song_id, cantonese.id, fav_folder_id=8)
+
+    bili = StubBili(
+        folders=[(1, "bilimusic"), (8, "bilimusic-粤语")],
+        contents={1: [{"bvid": "BV1shared", "aid": 555}], 8: []},
+        in_folder=False,
+    )
+    syncer = _reconcile(files, bili)
+
+    state = SyncState(id="test")
+    await syncer._reconcile(state)
+
+    assert state.removed == 0
+    assert library.get_song(song_id) is not None
+    assert [s.id for s in library.list_songs(playlist_id=default.id)] == [song_id]
+    assert library.list_songs(playlist_id=cantonese.id) == []

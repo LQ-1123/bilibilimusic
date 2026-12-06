@@ -240,23 +240,35 @@
   //          ③ 把播放条往上拖＝条子缩成一颗小团跟手、背景糊掉、松手落在哪台就串到哪台；往下拉＝回到本机播放。
   //   桌面 —— 点播放条上的设备图标打开同一份设备列表（长按在桌面不合理，不绑）。
   // 点空白或 Esc 关闭。
-  var DRAG_UP = 22;         // 上拖多少像素算「要选设备」
-  var DRAG_DOWN = 26;       // 下拖多少像素算「回到本机播放」
+  var LONG_PRESS_MS = 380;  // 长按多少毫秒进入串流态
+  var ARM_SLOP = 8;         // 长按等待期横向/上滑超过该阈值＝点/滑，取消长按
+  var DOWN_START = 8;       // 镜像串流态下直接下滑多少像素即判定「回到本机」起手
+  var DRAG_START = 8;       // 长按触发后再拖动超过该阈值＝形变为封面光球串流
+  var DRAG_DOWN = 14;       // 下拉多少像素松手即「回到本机播放」
+  var DOWN_FLICK_VEL = 0.30; // 轻快下 flick 速度阈值 (px/ms)
   var MOBILE = null;        // 手机布局（<=900px，与 style.css 的断点同口径）；initMobile() 里算
   var slidingDev = "";      // 滑动中高亮的设备 id（按 id 记：快照重绘会换掉行元素，重绘后要能复原）
   var volTouchAt = 0;       // 拖远端音量时别让快照重绘把滑条换掉
   var pickAnchor = null;    // 桌面列表由谁发起（设备图标）——> 浮层从它上方冒出来
-  var ballMode = false;     // 手机端：球阵（页面中央的圆球），不是列表
+  var ballMode = false;     // 手机端：纯净悬浮球阵（无文案无卡片），不是列表
+
+  var closePickTimer = 0;
+  var lastPickSig = "";
+  var puckBaseTitle = "";
 
   function initMobile() {
     try { MOBILE = window.matchMedia("(max-width: 900px)").matches; } catch (e) { MOBILE = window.innerWidth <= 900; }
   }
   initMobile();
 
-  function pickOpen() { var s = $("dev-pick"); return !!(s && !s.hidden); }
+  function pickOpen() { var s = $("dev-pick"); return !!(s && !s.hidden && !s.classList.contains("closing")); }
   function openPick(anchor) {
     var s = $("dev-pick");
     if (!s) return;
+    if (closePickTimer) { clearTimeout(closePickTimer); closePickTimer = 0; }
+    s.classList.remove("closing", "no-enter");
+    lastPickSig = "";
+    initMobile();
     ballMode = !!MOBILE;                        // 手机＝球阵；桌面＝列表
     pickAnchor = anchor || $("btn-toggle");
     s.hidden = false;
@@ -264,7 +276,26 @@
     if (!ballMode) positionPick();
     renderPick();
   }
-  function closePick() { var s = $("dev-pick"); if (s) s.hidden = true; clearHi(); }
+  function closePick(instant) {
+    var s = $("dev-pick");
+    if (!s || s.hidden) return;
+    if (closePickTimer) { clearTimeout(closePickTimer); closePickTimer = 0; }
+    lastPickSig = "";
+    clearHi();
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (instant || reduced) {
+      s.classList.remove("closing", "blur", "no-enter");
+      s.hidden = true;
+      return;
+    }
+    if (s.classList.contains("closing")) return;
+    s.classList.add("closing");
+    closePickTimer = setTimeout(function () {
+      closePickTimer = 0;
+      s.classList.remove("closing", "blur", "no-enter");
+      s.hidden = true;
+    }, 190);
+  }
 
   /** 浮层从「发起的那颗键」位置冒出来：横向锚它、纵向贴它的上沿；四周留 10px 不越出屏幕。 */
   function positionPick() {
@@ -317,17 +348,35 @@
       '<span class="nm">' + esc(d.name || d.kind || "设备") + (me ? "（本机）" : "") + "</span>" +
       '<span class="st">' + esc(devState(d)) + "</span></button>";
   }
-  /** 手机端球阵：页面中央只放圆球（本机不出现——「回到本机」是往下拖那颗球）。 */
-  function ballHtml() {
-    var devs = sortedDevices().filter(function (d) { return d.id !== ME; });
-    if (!devs.length) return '<div class="dp-empty">还没有别的设备<br><em>同一账号的设备打开后会自动出现</em></div>';
-    return '<div class="dp-balls">' + devs.map(function (d) {
+  function deviceIconSvg(d) {
+    var k = String((d && d.kind) || "").toLowerCase();
+    var n = String((d && d.name) || "");
+    if (k === "tauri" || /mac|windows|linux/i.test(n)) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20.5h8M12 16.5v4"/></svg>';
+    }
+    if (/ipad|tablet/i.test(n)) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.2"/><circle cx="12" cy="18" r=".7" fill="currentColor" stroke="none"/></svg>';
+    }
+    if (k === "android" || /android|iphone/i.test(n)) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M10.5 18.2h3"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.4"/><path d="M3 9h18"/><circle cx="6.2" cy="6.8" r=".7" fill="currentColor" stroke="none"/><circle cx="8.6" cy="6.8" r=".7" fill="currentColor" stroke="none"/></svg>';
+  }
+  /** 手机端纯净悬浮球阵：零解释文案、零卡片；本机不出现（「回到本机」是往下拉）。 */
+  function ballHtml(devs) {
+    if (!devs.length) {
+      return '<div class="dp-empty">' +
+        '<div class="dp-radar">' +
+        '<span class="dp-radar-wave w1"></span><span class="dp-radar-wave w2"></span>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18.5H4.5A2.5 2.5 0 0 1 2 16V7.5A2.5 2.5 0 0 1 4.5 5h15A2.5 2.5 0 0 1 22 7.5V16a2.5 2.5 0 0 1-2.5 2.5H18"/><path d="m12 13.5-4.2 6h8.4z" fill="currentColor" stroke="none"/></svg>' +
+        "</div></div>";
+    }
+    return '<div class="dp-balls">' + devs.map(function (d, i) {
       var cur = isActiveDevice(d);
       return '<button type="button" class="dp-ball' + (cur ? " cur" : "") + (d.online ? "" : " off") +
-        '" data-dev="' + esc(d.id) + '">' +
-        '<span class="bc"><svg aria-hidden="true"><use href="#i-devices"/></svg></span>' +
-        '<span class="bn">' + esc(d.name || d.kind || "设备") + "</span>" +
-        '<span class="bs">' + esc(cur ? (d.playing ? "正在播放" : "已暂停") : (d.online ? "空闲" : "离线")) + "</span></button>";
+        '" data-dev="' + esc(d.id) + '" style="--bi:' + i + '">' +
+        '<span class="bc">' + deviceIconSvg(d) + '<span class="dp-dot"></span></span>' +
+        '<span class="bn">' + esc(d.name || d.kind || "设备") + "</span></button>";
     }).join("") + "</div>";
   }
   function volHtml(remote) {
@@ -337,14 +386,39 @@
       ' 的音量</span><input type="range" id="dp-vol" min="0" max="100" step="1" value="' +
       (isFinite(vol) ? Math.round(vol) : 100) + '" aria-label="远端音量"></div>';
   }
+  function bareVolHtml(remote) {
+    if (!remote) return "";
+    var vol = Number(remote.volume);
+    return '<div class="dp-vol-bare"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vol"/></svg>' +
+      '<input type="range" id="dp-vol" min="0" max="100" step="1" value="' +
+      (isFinite(vol) ? Math.round(vol) : 100) + '" aria-label="音量"></div>';
+  }
 
   function renderPick() {
     var body = $("dev-body");
     if (!body || !pickOpen()) return;
     if (Date.now() - volTouchAt < 900 && $("dp-vol")) return;   // 拖远端音量中：先不重画
+    var pick = $("dev-pick");
     var remote = remoteActive();
-    if (ballMode) {                                   // 手机：球阵 + 底部一条远端音量/自动连接
-      body.innerHTML = ballHtml() + '<div class="dp-low">' + volHtml(remote) + renderLink() + "</div>";
+    if (ballMode) {
+      var devs = sortedDevices().filter(function (d) { return d.id !== ME; });
+      var sig = "b|" + devs.map(function (d) {
+        return d.id + ":" + (d.name || "") + ":" + (isActiveDevice(d) ? 1 : 0) + ":" + (d.online ? 1 : 0);
+      }).join(",") + "|r" + (remote ? 1 : 0) + "|rb" + ((REMOTE_BACKEND && NATIVE && NATIVE.useEmbeddedBackend) ? 1 : 0);
+      if (sig === lastPickSig && body.childElementCount > 0) {
+        var dv = $("dp-vol");
+        if (dv && remote && isFinite(Number(remote.volume))) {
+          dv.value = String(Math.round(Number(remote.volume)));
+        }
+        return;
+      }
+      if (pick) pick.classList.toggle("no-enter", lastPickSig !== "");
+      lastPickSig = sig;
+      var tail = bareVolHtml(remote);
+      if (REMOTE_BACKEND && NATIVE && NATIVE.useEmbeddedBackend) {
+        tail += '<button type="button" class="dp-float-act" id="dp-local">本机</button>';
+      }
+      body.innerHTML = ballHtml(devs) + tail;
       restoreHi();
       bindPick(body);
       return;
@@ -354,6 +428,18 @@
     var devices = sortedDevices();
     var title = $("dp-title");
     if (title) title.textContent = remote ? "正在 " + (remote.activeDeviceName || "另一台设备") + " 上播放" : "串流到";
+    var dsig = "d|" + devices.map(function (d) {
+      return d.id + ":" + (d.name || "") + ":" + (isActiveDevice(d) ? 1 : 0) + ":" + (d.online ? 1 : 0) + ":" + (d.playing ? 1 : 0);
+    }).join(",") + "|r" + (remote ? (remote.activeDeviceId || 1) : 0) + "|" + (autoState ? (autoState.enabled + ":" + (autoState.msg || "")) : "");
+    if (dsig === lastPickSig && body.childElementCount > 0) {
+      var dv2 = $("dp-vol");
+      if (dv2 && remote && isFinite(Number(remote.volume))) {
+        dv2.value = String(Math.round(Number(remote.volume)));
+      }
+      return;
+    }
+    if (pick) pick.classList.toggle("no-enter", lastPickSig !== "");
+    lastPickSig = dsig;
     var html = devices.length ? devices.map(pickRow).join("")
       : '<div class="dp-status"><span class="txt">还没发现别的设备——同一账号的设备打开后会自动出现在这里。</span></div>';
     if (remote) html += '<div class="dp-sep"></div>' + volHtml(remote);
@@ -406,16 +492,396 @@
     transferTo(id);
   }
 
+  /** 连续弹簧形变引擎：把 #player-bar 无重排、纯 GPU 地缩进手指下的专辑封面光球，取消则弹回原位，命中则磁吸汇入目标设备。 */
+  var PuckMorph = (function () {
+    var CLONE_PROPS = [
+      "display", "gridTemplateColumns", "gridTemplateAreas", "gridArea",
+      "alignItems", "justifyContent", "flexDirection", "flex", "minWidth",
+      "gap", "padding", "width", "height", "minHeight", "boxSizing",
+      "borderRadius", "backgroundColor", "color", "fontSize", "fontWeight",
+      "lineHeight", "overflow", "textOverflow", "whiteSpace"
+    ];
+    var SVG_PROPS = ["display", "width", "height", "color", "fill", "stroke"];
+    var st = {
+      active: false, bar: null, host: null, pill: null, inner: null,
+      orbShell: null, bezel: null, covWrap: null, covImg: null, rings: null, cap: null,
+      barRect: null, barCx: 0, barCy: 0,
+      covCx: 0, covCy: 0, scale0: 0.57, rad0: 17.5,
+      pos: 0, vel: 0, target: 1, mode: "",
+      followX: 0, followY: 0, ptrX: 0, ptrY: 0, lastPtrX: 0, tiltDeg: 0,
+      targetScale: 1, hasTarget: false,
+      dockStartX: 0, dockStartY: 0, dockEndX: 0, dockEndY: 0, dockStartTs: 0,
+      raf: 0, lastTs: 0, startTs: 0, lastHitTs: 0, onDone: null
+    };
+
+    function reducedMotion() {
+      return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+    function smoothstep(a, b, x) {
+      var t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    }
+    function syncNodeStyles(src, dst, isRoot) {
+      if (!src || !dst || src.nodeType !== 1) return;
+      dst.removeAttribute("id");
+      var cs = getComputedStyle(src);
+      var tag = src.tagName ? src.tagName.toLowerCase() : "";
+      if (tag === "svg") {
+        for (var k = 0; k < SVG_PROPS.length; k++) dst.style[SVG_PROPS[k]] = cs[SVG_PROPS[k]];
+        dst.style.visibility = "visible";
+        return;
+      }
+      for (var i = 0; i < CLONE_PROPS.length; i++) dst.style[CLONE_PROPS[i]] = cs[CLONE_PROPS[i]];
+      dst.style.visibility = (!isRoot && src.id === "player-cover") ? "hidden" : "visible";
+      var sc = src.children, dc = dst.children;
+      for (var j = 0; j < sc.length && j < dc.length; j++) syncNodeStyles(sc[j], dc[j], false);
+    }
+    function measureTargets(bar) {
+      var br = bar.getBoundingClientRect();
+      st.barRect = br;
+      st.barCx = br.left + br.width / 2;
+      st.barCy = br.top + br.height / 2;
+      var barCov = $("player-cover");
+      var cr = barCov ? barCov.getBoundingClientRect() : null;
+      if (cr && cr.width > 4) {
+        st.covCx = cr.left + cr.width / 2;
+        st.covCy = cr.top + cr.height / 2;
+        st.scale0 = Math.max(0.25, Math.min(1.2, cr.width / 70));
+        var rad = parseFloat(getComputedStyle(barCov).borderRadius) || 10;
+        st.rad0 = rad / st.scale0;
+      } else {
+        st.covCx = br.left + Math.min(36, br.width * 0.14);
+        st.covCy = st.barCy;
+        st.scale0 = 0.57;
+        st.rad0 = 17.5;
+      }
+      if (st.pill) {
+        st.pill.style.width = br.width.toFixed(1) + "px";
+        st.pill.style.height = br.height.toFixed(1) + "px";
+        st.pill.style.marginLeft = (-br.width / 2).toFixed(1) + "px";
+        st.pill.style.marginTop = (-br.height / 2).toFixed(1) + "px";
+      }
+    }
+    function buildDOM(bar) {
+      var host = document.createElement("div");
+      host.className = "puck-morph-host";
+
+      var pill = document.createElement("div");
+      pill.className = "puck-pill-shell";
+      var inner = document.createElement("div");
+      inner.className = "puck-pill-inner";
+      var clone = bar.cloneNode(true);
+      var staleHalo = clone.querySelector(".pb-halo-layer");
+      if (staleHalo) staleHalo.remove();
+      syncNodeStyles(bar, clone, true);
+      clone.style.position = "relative";
+      clone.style.inset = "auto";
+      clone.style.left = "auto";
+      clone.style.right = "auto";
+      clone.style.top = "auto";
+      clone.style.bottom = "auto";
+      clone.style.margin = "0";
+      clone.style.width = "100%";
+      clone.style.height = "100%";
+      clone.style.background = "none";
+      clone.style.backgroundColor = "transparent";
+      clone.style.backdropFilter = "none";
+      clone.style.webkitBackdropFilter = "none";
+      clone.style.border = "none";
+      clone.style.boxShadow = "none";
+      clone.style.transform = "none";
+      clone.style.visibility = "visible";
+      clone.style.opacity = "1";
+      inner.appendChild(clone);
+      pill.appendChild(inner);
+
+      var orbShell = document.createElement("div");
+      orbShell.className = "puck-orb-shell";
+      var bezel = document.createElement("div");
+      bezel.className = "puck-orb-bezel";
+      var covWrap = document.createElement("div");
+      covWrap.className = "puck-cover-wrap";
+      var barCov = $("player-cover");
+      var covSrc = (barCov && (barCov.currentSrc || barCov.getAttribute("src"))) || "";
+      var covImg = document.createElement("img");
+      covImg.className = "puck-cover-img";
+      covImg.alt = "";
+      covImg.setAttribute("referrerpolicy", "no-referrer");
+      covImg.onerror = function () { orbShell.classList.add("no-cover"); };
+      if (covSrc) covImg.src = covSrc;
+      else orbShell.classList.add("no-cover");
+      var fallback = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      fallback.setAttribute("class", "puck-fallback");
+      fallback.setAttribute("viewBox", "0 0 24 24");
+      var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", "#i-lib-song");
+      fallback.appendChild(use);
+      var shine = document.createElement("span");
+      shine.className = "puck-shine";
+      covWrap.appendChild(covImg);
+      covWrap.appendChild(fallback);
+      covWrap.appendChild(shine);
+
+      var rings = document.createElement("div");
+      rings.className = "puck-rings";
+      var r1 = document.createElement("span"); r1.className = "puck-ring r1";
+      var r2 = document.createElement("span"); r2.className = "puck-ring r2";
+      rings.appendChild(r1);
+      rings.appendChild(r2);
+
+      orbShell.appendChild(rings);
+      orbShell.appendChild(bezel);
+      orbShell.appendChild(covWrap);
+
+      var cap = document.createElement("div");
+      cap.className = "puck-caption";
+      var titleEl = $("player-title");
+      puckBaseTitle = titleEl ? titleEl.textContent : "";
+      cap.textContent = puckBaseTitle;
+
+      host.appendChild(pill);
+      host.appendChild(orbShell);
+      host.appendChild(cap);
+
+      st.host = host; st.pill = pill; st.inner = inner;
+      st.orbShell = orbShell; st.bezel = bezel; st.covWrap = covWrap;
+      st.covImg = covImg; st.rings = rings; st.cap = cap;
+    }
+    function paint(p, dockFrac) {
+      if (!st.host || !st.barRect) return;
+      var pClamped = Math.max(0, Math.min(1, p));
+      var br = st.barRect;
+
+      // 1) 胶囊壳层（由原播放条平滑收缩消融）
+      var sx = 1 + (76 / Math.max(76, br.width) - 1) * pClamped;
+      var sy = 1 + (76 / Math.max(58, br.height) - 1) * pClamped;
+      var px = st.barCx + (st.followX - st.barCx) * p;
+      var py = st.barCy + (st.followY - st.barCy) * p;
+      st.pill.style.transform = "translate3d(" + px.toFixed(1) + "px," + py.toFixed(1) + "px,0) scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+      st.pill.style.opacity = (1 - smoothstep(0.38, 0.80, pClamped)).toFixed(3);
+      st.inner.style.opacity = (1 - smoothstep(0.0, 0.34, pClamped)).toFixed(3);
+
+      // 2) 专辑封面光球（由小圆角封面平滑滑行至手指并绽放成光球）
+      var ox = st.covCx + (st.followX - st.covCx) * p;
+      var oy = st.covCy + (st.followY - st.covCy) * p;
+      var osc = st.scale0 + (st.targetScale - st.scale0) * p;
+      var dockFade = 1;
+      if (dockFrac > 0) {
+        var ease = 1 - Math.pow(1 - dockFrac, 3);
+        ox = st.dockStartX + (st.dockEndX - st.dockStartX) * ease;
+        oy = st.dockStartY + (st.dockEndY - st.dockStartY) * ease;
+        osc = st.targetScale * (1 - 0.66 * ease);
+        dockFade = 1 - ease;
+      }
+      var rot = st.tiltDeg * pClamped * (1 - dockFrac);
+      st.orbShell.style.transform = "translate3d(" + ox.toFixed(1) + "px," + oy.toFixed(1) + "px,0) rotate(" + rot.toFixed(2) + "deg) scale(" + osc.toFixed(4) + ")";
+      st.orbShell.style.opacity = dockFade.toFixed(3);
+      st.orbShell.classList.toggle("is-orb", pClamped > 0.78);
+
+      var curRad = st.rad0 + (35 - st.rad0) * pClamped;
+      st.covWrap.style.borderRadius = pClamped >= 0.995 ? "50%" : curRad.toFixed(1) + "px";
+      st.bezel.style.opacity = smoothstep(0.16, 0.68, pClamped).toFixed(3);
+      st.rings.style.opacity = (smoothstep(0.62, 1.0, pClamped) * dockFade).toFixed(3);
+
+      // 3) 底部歌名/目标提示胶囊
+      var capY = oy + 38 * osc + 12;
+      var capSc = (0.86 + 0.14 * pClamped) * (1 - 0.14 * dockFrac);
+      st.cap.style.transform = "translate3d(" + ox.toFixed(1) + "px," + capY.toFixed(1) + "px,0) translateX(-50%) scale(" + capSc.toFixed(3) + ")";
+      st.cap.style.opacity = (smoothstep(0.50, 0.94, pClamped) * dockFade).toFixed(3);
+    }
+    function finishAnim() {
+      var cb = st.onDone;
+      var bar = st.bar;
+      destroy(bar);
+      if (cb) cb();
+    }
+    function tick(ts) {
+      st.raf = 0;
+      if (!st.active) return;
+      if (!st.startTs) st.startTs = ts;
+      var dtMs = st.lastTs ? Math.min(32, Math.max(1, ts - st.lastTs)) : 16;
+      st.lastTs = ts;
+      var dt = dtMs / 1000;
+
+      if (st.mode === "dock") {
+        if (!st.dockStartTs) st.dockStartTs = ts;
+        var df = Math.min(1, (ts - st.dockStartTs) / 180);
+        paint(1, df);
+        if (df >= 1) { finishAnim(); return; }
+        st.raf = requestAnimationFrame(tick);
+        return;
+      }
+
+      var k = st.target === 1 ? 340 : 380;
+      var c = st.target === 1 ? 25.5 : 31;
+      var steps = Math.max(1, Math.ceil(dt / 0.004));
+      var h = dt / steps;
+      for (var i = 0; i < steps; i++) {
+        var a = k * (st.target - st.pos) - c * st.vel;
+        st.vel += a * h;
+        st.pos += st.vel * h;
+      }
+
+      if (st.mode === "morph") {
+        var followAlpha = 1 - Math.exp(-28 * dt);
+        st.followX += (st.ptrX - st.followX) * followAlpha;
+        st.followY += (st.ptrY - st.followY) * followAlpha;
+      }
+      st.tiltDeg *= Math.exp(-10 * dt);
+      var goalScale = st.hasTarget ? 0.90 : 1.0;
+      st.targetScale += (goalScale - st.targetScale) * (1 - Math.exp(-20 * dt));
+
+      paint(st.pos, 0);
+
+      if (st.mode === "return") {
+        if ((Math.abs(st.pos) < 0.008 && Math.abs(st.vel) < 0.04) || (ts - st.startTs > 380)) {
+          finishAnim();
+          return;
+        }
+      } else {
+        if (Math.abs(st.target - st.pos) < 0.004 && Math.abs(st.vel) < 0.02 &&
+            Math.abs(st.ptrX - st.followX) < 0.3 && Math.abs(st.ptrY - st.followY) < 0.3 &&
+            Math.abs(st.tiltDeg) < 0.1 && Math.abs(goalScale - st.targetScale) < 0.004) {
+          st.pos = 1; st.vel = 0; st.followX = st.ptrX; st.followY = st.ptrY;
+          st.tiltDeg = 0; st.targetScale = goalScale;
+          paint(1, 0);
+          return; // 跟手稳定后暂停 rAF，移动时再唤醒，省电不掉帧
+        }
+      }
+      st.raf = requestAnimationFrame(tick);
+    }
+    function ensureTick() {
+      if (st.active && !st.raf && !reducedMotion()) {
+        st.lastTs = 0;
+        st.raf = requestAnimationFrame(tick);
+      }
+    }
+    function destroy(bar) {
+      if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+      var b = bar || st.bar;
+      var hadDrag = !!(b && b.classList.contains("dragging"));
+      if (hadDrag) {
+        b.style.transition = "none";
+        b.classList.remove("dragging", "has-target", "docking", "stream-armed");
+      } else if (b) {
+        b.classList.remove("has-target", "docking", "stream-armed");
+      }
+      if (st.host && st.host.parentNode) st.host.remove();
+      if (hadDrag) {
+        void b.offsetWidth;
+        var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+        raf(function () { if (b) b.style.transition = ""; });
+      }
+      st.active = false; st.bar = null; st.host = null; st.pill = null; st.inner = null;
+      st.orbShell = null; st.bezel = null; st.covWrap = null; st.covImg = null; st.rings = null; st.cap = null;
+      st.mode = ""; st.onDone = null; st.hasTarget = false; st.targetScale = 1; st.tiltDeg = 0;
+    }
+    function start(bar, x, y) {
+      destroy(bar);
+      bar.style.transition = "none";
+      bar.classList.remove("stream-armed");
+      void bar.offsetWidth;
+      buildDOM(bar);
+      measureTargets(bar);
+      bar.classList.add("dragging");
+      bar.style.transition = "";
+      document.body.appendChild(st.host);
+      st.active = true; st.bar = bar; st.mode = "morph"; st.target = 1;
+      st.pos = reducedMotion() ? 1 : 0; st.vel = reducedMotion() ? 0 : 0.6;
+      st.followX = x; st.followY = y; st.ptrX = x; st.ptrY = y; st.lastPtrX = x;
+      st.tiltDeg = 0; st.targetScale = 1; st.hasTarget = false;
+      st.startTs = 0; st.lastTs = 0; st.lastHitTs = 0;
+      paint(st.pos, 0);
+      ensureTick();
+      highlightAt(x, y);
+    }
+    function move(x, y) {
+      if (!st.active || st.mode !== "morph") return;
+      var vx = x - st.lastPtrX;
+      st.lastPtrX = x;
+      st.ptrX = x; st.ptrY = y;
+      st.tiltDeg = st.tiltDeg * 0.7 + Math.max(-12, Math.min(12, vx * 0.9)) * 0.3;
+      if (reducedMotion()) {
+        st.followX = x; st.followY = y;
+        paint(1, 0);
+      } else {
+        ensureTick();
+      }
+      var now = performance.now();
+      if (now - st.lastHitTs >= 40) {
+        st.lastHitTs = now;
+        highlightAt(x, y);
+      }
+    }
+    function setTarget(targetName) {
+      var has = !!targetName;
+      st.hasTarget = has;
+      if (st.orbShell) st.orbShell.classList.toggle("has-target", has);
+      if (st.cap) {
+        st.cap.classList.toggle("has-target", has);
+        st.cap.textContent = has ? targetName : (puckBaseTitle || (($("player-title") || {}).textContent || ""));
+      }
+      if (st.active && !reducedMotion()) ensureTick();
+    }
+    function releaseToBar(bar, onDone) {
+      if (!st.active) { if (onDone) onDone(); return; }
+      if (reducedMotion()) { destroy(bar); if (onDone) onDone(); return; }
+      measureTargets(bar);
+      st.mode = "return";
+      st.target = 0;
+      st.vel = Math.min(st.vel, -0.6);
+      st.startTs = 0;
+      st.onDone = onDone || null;
+      ensureTick();
+    }
+    function dockInto(targetBall, onDone) {
+      if (!st.active || !targetBall || reducedMotion()) {
+        destroy(st.bar);
+        if (onDone) onDone();
+        return;
+      }
+      var bc = targetBall.querySelector(".bc") || targetBall;
+      var br = bc.getBoundingClientRect();
+      targetBall.classList.add("docked");
+      st.mode = "dock";
+      st.dockStartX = st.followX;
+      st.dockStartY = st.followY;
+      st.dockEndX = br.left + br.width / 2;
+      st.dockEndY = br.top + br.height / 2;
+      st.dockStartTs = 0;
+      st.onDone = onDone || null;
+      ensureTick();
+    }
+    return {
+      start: start, move: move, setTarget: setTarget,
+      releaseToBar: releaseToBar, dockInto: dockInto, destroy: destroy,
+      isActive: function () { return st.active; },
+      isMorphingOut: function () { return st.active && (st.mode === "return" || st.mode === "dock"); }
+    };
+  })();
+
+  function syncStageHint(targetName) {
+    var bar = $("player-bar");
+    var has = !!targetName;
+    if (bar) bar.classList.toggle("has-target", has);
+    PuckMorph.setTarget(targetName);
+  }
   function clearHi() {
-    [].slice.call(document.querySelectorAll(".dp-row.hi")).forEach(function (r) { r.classList.remove("hi"); });
+    [].slice.call(document.querySelectorAll(".dp-row.hi, .dp-ball.hi")).forEach(function (r) { r.classList.remove("hi"); });
     slidingDev = "";
+    syncStageHint("");
   }
   /** 重绘设备行后把高亮补回来（拖拽期间快照刷新不能把跟手高亮刷掉）。 */
   function restoreHi() {
     if (!slidingDev) return;
     var rows = document.querySelectorAll("#dev-body .dp-row,#dev-body .dp-ball");
     for (var i = 0; i < rows.length; i++) {
-      if (rows[i].dataset.dev === slidingDev) { rows[i].classList.add("hi"); return; }
+      if (rows[i].dataset.dev === slidingDev) {
+        rows[i].classList.add("hi");
+        var lbl = rows[i].querySelector(".bn, .nm");
+        syncStageHint(lbl ? lbl.textContent.trim() : "");
+        return;
+      }
     }
   }
   function highlightAt(x, y) {
@@ -424,88 +890,211 @@
     var dev = row ? row.dataset.dev : "";
     if (dev === slidingDev) return;
     clearHi();
-    if (row) { row.classList.add("hi"); slidingDev = dev; }
+    if (row) {
+      row.classList.add("hi");
+      slidingDev = dev;
+      var lbl = row.querySelector(".bn, .nm");
+      syncStageHint(lbl ? lbl.textContent.trim() : "");
+    }
   }
 
-  /** 手机端：把播放条往上拖＝选设备（条子缩成一颗小团跟手、背景糊掉），往下拉＝回到本机播放。 */
+  /** 串流态下直接下滑 / 长按后下拉＝回到本机；长按后拖动＝形变为封面光球，直接上滑留给展开播放页。 */
   function bindBarDrag() {
     var bar = $("player-bar");
-    if (!bar || !MOBILE) return;
-    var start = null, mode = "", pid = null, homeX = 0, homeY = 0;
+    if (!bar) return;
+    var start = null, armedPos = null, mode = "", pid = null, lpTimer = 0, downCommitted = false;
 
-    function reset() {
-      bar.classList.remove("dragging", "want-local");
-      bar.style.removeProperty("--drag-x");
-      bar.style.removeProperty("--drag-y");
+    function clearTimer() {
+      if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; }
+    }
+    function reset(keepMorph) {
+      clearTimer();
+      bar.classList.remove("want-local", "stream-armed");
       bar.style.removeProperty("--drag-down");
-      var p = $("dev-pick");
-      if (p) p.classList.remove("blur");
+      if (!keepMorph) {
+        PuckMorph.destroy(bar);
+        var p = $("dev-pick");
+        if (p) p.classList.remove("blur");
+      }
       clearHi();
       if (pid != null) { try { bar.releasePointerCapture(pid); } catch (e) {} }
-      pid = null; start = null; mode = "";
+      pid = null; start = null; armedPos = null; mode = ""; downCommitted = false;
     }
-    /** 缩成小球：先（无过渡地）变球，再量球的静止位置，随后把它平移到手指按下处——
-     *  整个过程没有位移过渡，所以第一帧小球就出现在手指位置，不会从旁边飘过来。 */
     function enter(ev) {
-      var t = $("puck-title");
-      var src = $("player-title");
-      if (t) t.textContent = src ? src.textContent : "";
-      bar.classList.add("dragging");
-      var r = bar.getBoundingClientRect();
-      homeX = r.left + r.width / 2;
-      homeY = r.top + r.height / 2;
       var p = $("dev-pick");
       if (p) p.classList.add("blur");
-      openPick($("btn-toggle"));
+      if (!pickOpen()) openPick($("btn-toggle"));
+      PuckMorph.start(bar, ev.clientX, ev.clientY);
+      syncStageHint("");
       if (pid != null) { try { bar.setPointerCapture(pid); } catch (e) {} }
-      follow(ev);
     }
     function follow(ev) {
-      bar.style.setProperty("--drag-x", Math.round(ev.clientX - homeX) + "px");
-      bar.style.setProperty("--drag-y", Math.round(ev.clientY - homeY) + "px");
-      highlightAt(ev.clientX, ev.clientY);
+      PuckMorph.move(ev.clientX, ev.clientY);
     }
+    function armStreaming() {
+      lpTimer = 0;
+      var ly = $("lyrics-panel");
+      if (!start || mode || (ly && !ly.classList.contains("hidden"))) return;
+      mode = "armed";
+      armedPos = { x: start.lastX, y: start.lastY };
+      bar.classList.remove("bar-pressing");
+      bar.classList.add("stream-armed");
+      bar.dataset.dragAt = String(Date.now());
+      try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
+      openPick($("btn-toggle"));
+      if (pid != null) { try { bar.setPointerCapture(pid); } catch (e) {} }
+    }
+    bar.addEventListener("contextmenu", function (ev) {
+      if (!ev.target.closest("button,input")) ev.preventDefault();
+    });
     bar.addEventListener("pointerdown", function (ev) {
       if (ev.pointerType === "mouse" && ev.button !== 0) return;
-      if (ev.target.closest("button,input,.p-acts,.p-time,.volhost")) return;   // 控件自己的手势不抢
-      start = { x: ev.clientX, y: ev.clientY }; pid = ev.pointerId; mode = "";
+      if (ev.target.closest("button,input,.p-acts,.p-time,.volhost,.p-prog")) return;   // 控件自己的手势不抢
+      var ly = $("lyrics-panel");
+      if (ly && !ly.classList.contains("hidden")) return;
+      if (PuckMorph.isActive()) PuckMorph.destroy(bar);
+      clearTimer();
+      var now = Date.now();
+      start = { x: ev.clientX, y: ev.clientY, lastX: ev.clientX, lastY: ev.clientY, t: now, lastT: now, vy: 0 };
+      armedPos = null;
+      pid = ev.pointerId;
+      mode = "";
+      downCommitted = false;
+      lpTimer = setTimeout(armStreaming, LONG_PRESS_MS);
     });
-    bar.addEventListener("pointermove", function (ev) {
-      if (!start) return;
-      var dy = ev.clientY - start.y;
+    window.addEventListener("pointermove", function (ev) {
+      if (!start || ev.pointerId !== pid) return;
+      var now = Date.now();
+      var dt = Math.max(1, now - start.lastT);
+      var instVy = (ev.clientY - start.lastY) / dt;
+      start.vy = start.vy * 0.5 + instVy * 0.5;
+      start.lastX = ev.clientX;
+      start.lastY = ev.clientY;
+      start.lastT = now;
+      var isStreaming = bar.classList.contains("mirror") || !!remoteActive();
       if (!mode) {
-        if (dy <= -DRAG_UP) { mode = "up"; enter(ev); }
-        else if (dy >= DRAG_DOWN) { mode = "down"; bar.classList.add("want-local"); }
+        var dx0 = ev.clientX - start.x, dy0 = ev.clientY - start.y;
+        if (isStreaming && dy0 >= DOWN_START && dy0 > Math.abs(dx0) * 1.1) {
+          clearTimer();
+          mode = "down";
+          armedPos = { x: start.x, y: start.y };
+          downCommitted = dy0 >= DRAG_DOWN || (dy0 >= 9 && start.vy >= DOWN_FLICK_VEL);
+          bar.classList.remove("bar-pressing", "stream-armed");
+          bar.classList.add("want-local");
+          bar.dataset.dragAt = String(now);
+          bar.style.setProperty("--drag-down", Math.min(18, Math.max(4, Math.round(dy0 * 0.55))) + "px");
+          if (pid != null) { try { bar.setPointerCapture(pid); } catch (e) {} }
+          return;
+        }
+        if (Math.hypot(dx0, dy0) >= ARM_SLOP) {
+          clearTimer();
+          start = null;
+          pid = null;
+        }
         return;
       }
-      if (mode === "up") { ev.preventDefault(); follow(ev); }
-      else if (dy < DRAG_DOWN - 8) { mode = ""; bar.classList.remove("want-local"); bar.style.removeProperty("--drag-down"); }
-      else bar.style.setProperty("--drag-down", Math.min(14, Math.round(dy - DRAG_DOWN) + 8) + "px");
+      if (mode === "armed") {
+        var adx = ev.clientX - armedPos.x, ady = ev.clientY - armedPos.y;
+        if (Math.hypot(adx, ady) >= DRAG_START) {
+          if (isStreaming && ady > 0 && ady > Math.abs(adx) * 1.05) {
+            mode = "down";
+            downCommitted = ady >= DRAG_DOWN || (ady >= 9 && start.vy >= DOWN_FLICK_VEL);
+            closePick(true);
+            bar.classList.remove("stream-armed");
+            bar.classList.add("want-local");
+            bar.style.setProperty("--drag-down", Math.min(18, Math.max(4, Math.round(ady * 0.55))) + "px");
+          } else {
+            mode = "drag";
+            enter(ev);
+          }
+        }
+        return;
+      }
+      if (mode === "drag") { ev.preventDefault(); follow(ev); }
+      else if (mode === "down") {
+        var dy = ev.clientY - armedPos.y;
+        if (dy < 4) {
+          downCommitted = false;
+          bar.classList.remove("want-local");
+          bar.style.removeProperty("--drag-down");
+        } else {
+          if (dy >= DRAG_DOWN || (dy >= 9 && start.vy >= DOWN_FLICK_VEL)) downCommitted = true;
+          bar.classList.toggle("want-local", dy >= 6);
+          bar.style.setProperty("--drag-down", Math.min(18, Math.max(4, Math.round(dy * 0.55))) + "px");
+        }
+      }
     });
-    bar.addEventListener("pointerup", function () {
-      var m = mode, dev = mode === "up" ? slidingDev : "";
-      if (m === "up" || m === "down") bar.dataset.dragAt = String(Date.now());
+    window.addEventListener("pointerup", function (ev) {
+      if (!start || ev.pointerId !== pid) return;
+      clearTimer();
+      var m = mode, dev = mode === "drag" ? slidingDev : "";
+      var dyEnd = armedPos ? (ev.clientY - armedPos.y) : 0;
+      var shouldLocal = (m === "down") && (downCommitted || dyEnd >= DRAG_DOWN || (dyEnd >= 9 && start.vy >= DOWN_FLICK_VEL));
+      if (m === "armed" || m === "drag" || m === "down") bar.dataset.dragAt = String(Date.now());
+      if (m === "drag") {
+        highlightAt(ev.clientX, ev.clientY);
+        dev = slidingDev;
+        if (dev && ballMode) {
+          var targetBall = document.querySelector('#dev-body .dp-ball[data-dev="' + dev.replace(/"/g, '\\"') + '"]');
+          reset(true);
+          PuckMorph.dockInto(targetBall, function () {
+            var p = $("dev-pick");
+            if (p) p.classList.remove("blur");
+            pickTo(dev);
+          });
+          return;
+        }
+        if (!dev) {
+          reset(true);
+          closePick();
+          PuckMorph.releaseToBar(bar, function () {
+            var p = $("dev-pick");
+            if (p) p.classList.remove("blur");
+          });
+          return;
+        }
+      }
       reset();
-      if (m === "up") { if (dev) pickTo(dev); else closePick(); }
-      else if (m === "down") pickTo(ME);          // 往下拉＝回到本机播放
+      if (m === "drag") pickTo(dev);
+      else if (shouldLocal) {
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+        pickTo(ME);          // 往下拉＝回到本机播放
+      }
     });
-    bar.addEventListener("pointercancel", function () {
-      if (mode === "up") closePick();
+    function cancelBarDrag(ev) {
+      if (!start || (ev && ev.pointerId != null && ev.pointerId !== pid)) return;
+      var wasDrag = mode === "drag";
+      if (mode === "drag" || mode === "armed") closePick();
+      if (wasDrag && PuckMorph.isActive()) {
+        reset(true);
+        PuckMorph.releaseToBar(bar, function () {
+          var p = $("dev-pick");
+          if (p) p.classList.remove("blur");
+        });
+        return;
+      }
       reset();
-    });
+    }
+    window.addEventListener("pointercancel", cancelBarDrag);
+    window.addEventListener("blur", cancelBarDrag);
   }
 
-  /** 浮层打开时每秒只刷设备状态文案（整块重画会打断正在拖的音量条）。 */
+  /** 浮层打开时每秒只轻刷状态（避免无意义的 innerHTML 全量重绘导致画面重播闪烁/卡顿）。 */
   function tickPick() {
     if (!pickOpen()) return;
     var body = $("dev-body");
     if (!body || !snapshot) return;
     var devices = sortedDevices();
+    var shown = ballMode ? devices.filter(function (d) { return d.id !== ME; }) : devices;
     var rows = body.querySelectorAll("[data-dev]");
-    if (rows.length !== devices.length) { renderPick(); return; }
+    if (rows.length !== shown.length) { renderPick(); return; }
     for (var i = 0; i < rows.length; i++) {
+      var dev = shown[i];
+      if (!dev || rows[i].dataset.dev !== dev.id) { renderPick(); return; }
+      rows[i].classList.toggle("cur", isActiveDevice(dev));
+      rows[i].classList.toggle("off", !dev.online);
       var st = rows[i].querySelector(".st");
-      if (st) st.textContent = devState(devices[i]);
+      if (st) st.textContent = devState(dev);
     }
   }
 
@@ -837,7 +1426,12 @@
     //      桌面＝播放条上的设备图标打开设备列表。
     bindBarDrag();
     var pick = $("dev-pick");
-    if (pick) pick.addEventListener("click", function (ev) { if (ev.target.closest("[data-dp-close]")) closePick(); });
+    if (pick) pick.addEventListener("click", function (ev) {
+      if (ev.target.closest("[data-dp-close]")) { closePick(); return; }
+      if (ballMode && !ev.target.closest(".dp-ball, .dp-vol-bare, .dp-float-act, button, input")) {
+        closePick();
+      }
+    });
     var devBtn = $("btn-device");
     if (devBtn) devBtn.addEventListener("click", function (ev) { ev.stopPropagation(); openPick(devBtn); });
     window.__closeDevPick = closePick;

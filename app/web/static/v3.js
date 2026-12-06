@@ -266,16 +266,17 @@
       mainEl.classList.toggle("scrolled", y > 64);
       if (topBlur) topBlur.classList.toggle("scrolled", y > 14);
       var pb = $("player-bar");
+      var inBrowse = document.body.classList.contains("msearch-browse");
+      var hasPlayer = !!(pb && !pb.classList.contains("hidden"));
       var compactAllowed = document.documentElement.clientWidth <= 900 &&
-        pb && !pb.classList.contains("hidden") &&
-        !document.body.classList.contains("msearch-browse") &&
+        (hasPlayer || inBrowse) &&
         !document.body.classList.contains("msearch-input") &&
         !document.body.classList.contains("msearch-results") &&
         !document.body.classList.contains("ly-open") &&
         !document.body.classList.contains("up-open");
       if (!compactAllowed) {
         lastScrollY = y;
-        if (document.documentElement.clientWidth > 900 || !pb || pb.classList.contains("hidden")) {
+        if (document.documentElement.clientWidth > 900 || (!hasPlayer && !inBrowse)) {
           document.body.classList.remove("m-compact");
         }
         return;
@@ -592,6 +593,7 @@
     if (bd) bd.hidden = true;
     if (tb) { tb.classList.remove("searching"); tb.style.bottom = ""; }
     document.body.classList.remove("msearch-input", "msearch-has-q", "msearch-results", "msearch-browse", "msearching");
+    if (window.__clearMobileCompact) window.__clearMobileCompact();
     if (window.__searchBarPortal) window.__searchBarPortal(false);
     if (input) { input.value = ""; input.blur(); }
     if (sr) sr.innerHTML = "";
@@ -1082,10 +1084,15 @@
   window.openSearchCategory = function (el) {
     if (window.openDetailFrom) window.openDetailFrom(el);
   };
-  window.searchTag = function (el) {
+  window.searchTag = function (el, ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
     var tag = el && el.dataset ? (el.dataset.tag || el.textContent || "").trim() : "";
-    if (!tag || !window.editSearchQuery) return;
-    window.editSearchQuery(tag);
+    if (!tag) return;
+    if (window.__submitSearchDetail) {
+      window.__submitSearchDetail(tag);
+    } else if (window.editSearchQuery) {
+      window.editSearchQuery(tag);
+    }
   };
 
   function firstRecRow() { return document.querySelector('#dt-songs .trk-rec'); }
@@ -1626,6 +1633,25 @@
       return true;
     }
 
+    function beginOpenDrag(panel) {
+      if (!panel || !panel.classList.contains("hidden") || reduceMotion()) return false;
+      if (window.__flushPlayOrbFX) window.__flushPlayOrbFX();
+      var upp = $("up-panel");
+      if (upp && !upp.classList.contains("hidden") && window.__hidePanel) window.__hidePanel(upp);
+      if (window.__prepareLyricsOpen) window.__prepareLyricsOpen();
+      if (!setupSession(panel)) return false;
+      document.body.classList.add("ly-open");
+      state.active = true;
+      state.scrubbing = true;
+      state.target = 1;
+      state.pos = 0;
+      state.vel = 0;
+      state.lastTs = 0;
+      state.startTs = 0;
+      paintFrame(0);
+      return true;
+    }
+
     function scrubDrag(progress) {
       if (!state.active || !state.scrubbing) return;
       var p = Math.max(0, Math.min(1, progress));
@@ -1642,7 +1668,8 @@
       if (shouldClose) {
         state.vel = Math.min(-0.6, Math.max(-7, typeof releaseVel === "number" && isFinite(releaseVel) ? releaseVel : -0.8));
       } else {
-        state.vel = Math.max(-1.5, Math.min(4, typeof releaseVel === "number" && isFinite(releaseVel) ? releaseVel : 0.4));
+        state.vel = Math.max(-1.5, Math.min(7, typeof releaseVel === "number" && isFinite(releaseVel) ? releaseVel : 0.6));
+        if (state.pos < 0.99 && state.vel < 0.6) state.vel = Math.max(state.vel, 0.6);
       }
       if (Math.abs(state.target - state.pos) < 0.004 && Math.abs(state.vel) < 0.05) {
         state.pos = state.target;
@@ -1660,6 +1687,7 @@
       },
       close: function (panel) { start(panel, 0); },
       beginDrag: beginDrag,
+      beginOpenDrag: beginOpenDrag,
       scrubDrag: scrubDrag,
       endDrag: endDrag,
       isClosing: function () { return state.active && !state.scrubbing && state.target === 0; },
@@ -2394,12 +2422,15 @@
         input.blur();
         input.value = q;
         document.body.classList.remove("msearch-input", "msearch-has-q", "msearch-browse", "msearching");
+        if (window.__clearMobileCompact) window.__clearMobileCompact();
         document.body.classList.add("msearch-results");
         document.body.dataset.mtab = "search";
         if (window.__searchBarPortal) window.__searchBarPortal(true);
         if (tb) tb.classList.add("searching");
         syncMobileSearchPill(q);
       } else {
+        input.value = q;
+        syncClose();
         close();
         input.blur();
       }
@@ -2413,6 +2444,7 @@
       if (mainEl) mainEl.scrollTop = 0;
       htmx.ajax("GET", "/partials/search-detail?q=" + encodeURIComponent(q), { target: "#sr-body", swap: "innerHTML" });
     }
+    window.__submitSearchDetail = submitSearchDetail;
     // #27 关键：中文输入法组合期间**绝不重渲染下拉**。
     function scheduleSearch() {
       clearTimeout(timer);
@@ -2539,7 +2571,7 @@
       close();
     });
     document.addEventListener("click", function (e) {
-      if (e.target.closest("#m-orb, #m-nav-exit, #search-back, #m-search-backdrop")) return;
+      if (e.target.closest("#m-orb, #m-nav-exit, #search-back, #m-search-backdrop, .msb-tag")) return;
       if (document.body.classList.contains("msearch-results") && !document.body.classList.contains("msearch-input")) return;
       if (!e.target.closest("#search-drop") && !e.target.closest("#tbSearch") && !e.target.closest(".sr-query-pill")) close();
     });
@@ -2615,12 +2647,15 @@
     });
   })();
 
-  // ---------- 点播放胶囊 → 跟手按下反馈 + 释放瞬间从胶囊展开播放详情页 ----------
+  // ---------- 点播放胶囊 → 跟手按下反馈 + 点按/上滑跟手形变展开播放详情页 ----------
   (function () {
     var bar = $("player-bar");
     if (!bar || !window.toggleLyrics) return;
-    var tap = null, lastPointerTapAt = 0, swallowBarTouchEnd = false;
+    var gesture = null, lastPointerTapAt = 0, swallowBarTouchEnd = false;
     var clearPress = function () { bar.classList.remove("bar-pressing"); };
+    var computeSpan = function () {
+      return Math.max(240, Math.min(440, (window.innerHeight || 760) * 0.48));
+    };
     var isControlTarget = function (t) {
       if (!t || !t.closest) return false;
       if (t.closest("button, input, .p-acts, .volhost, .p-prog")) return true;
@@ -2632,32 +2667,124 @@
       swallowBarTouchEnd = false;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (isControlTarget(e.target)) return;
-      tap = { pid: e.pointerId, x: e.clientX, y: e.clientY };
+      var panel = $("lyrics-panel");
+      if (panel && !panel.classList.contains("hidden")) return;
+      if (window.__isDevPickOpen && window.__isDevPickOpen()) return;
+      gesture = {
+        pid: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        dragOriginY: e.clientY,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        vy: 0,
+        span: computeSpan(),
+        mode: "tap",
+        scrubbing: false
+      };
       bar.classList.add("bar-pressing");
     });
-    bar.addEventListener("pointermove", function (e) {
-      if (!tap || e.pointerId !== tap.pid) return;
-      if (bar.classList.contains("dragging") || bar.classList.contains("want-local") ||
-          Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= 14) {
-        tap = null;
+    window.addEventListener("pointermove", function (e) {
+      if (!gesture || e.pointerId !== gesture.pid) return;
+      if (bar.classList.contains("stream-armed") || bar.classList.contains("dragging") || bar.classList.contains("want-local")) {
+        gesture = null;
         clearPress();
+        return;
+      }
+      if (gesture.mode === "tap") {
+        var dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+        if (dy <= -8 && -dy > Math.abs(dx) * 1.15) {
+          clearPress();
+          gesture.mode = "swipeup";
+          gesture.dragOriginY = e.clientY;
+          gesture.lastY = e.clientY;
+          gesture.lastT = performance.now();
+          gesture.vy = 0;
+          gesture.scrubbing = PlayerPillMorph.beginOpenDrag($("lyrics-panel"));
+        } else if (Math.hypot(dx, dy) >= 12) {
+          gesture = null;
+          clearPress();
+        }
+        return;
+      }
+      if (gesture.scrubbing && !PlayerPillMorph.isScrubbing()) {
+        gesture = null;
+        return;
+      }
+      var now = performance.now();
+      var dt = now - gesture.lastT;
+      if (dt > 0) {
+        var instVy = (e.clientY - gesture.lastY) / Math.max(8, dt);
+        gesture.vy = gesture.vy * 0.45 + instVy * 0.55;
+        gesture.lastY = e.clientY;
+        gesture.lastT = now;
+      }
+      if (gesture.scrubbing) {
+        var effectiveDy = Math.max(0, gesture.dragOriginY - e.clientY);
+        var progress = Math.min(1, effectiveDy / gesture.span);
+        PlayerPillMorph.scrubDrag(progress);
       }
     });
-    bar.addEventListener("pointerup", function (e) {
-      clearPress();
-      if (!tap || e.pointerId !== tap.pid) return;
-      var dx = e.clientX - tap.x, dy = e.clientY - tap.y;
-      tap = null;
-      if (bar.classList.contains("dragging") || bar.classList.contains("want-local")) return;
-      if (Date.now() - Number(bar.dataset.dragAt || 0) < 200) return;
-      if (Math.hypot(dx, dy) >= 14) return;
+    function finishBarTap(g, e, onBar) {
+      if (bar.classList.contains("dragging") || bar.classList.contains("want-local") || bar.classList.contains("stream-armed")) {
+        if (g.mode === "swipeup" && g.scrubbing && PlayerPillMorph.isScrubbing()) PlayerPillMorph.endDrag(true, -0.8);
+        return;
+      }
+      if (g.mode === "tap") {
+        if (Date.now() - Number(bar.dataset.dragAt || 0) < 350) return;
+        var dx = e.clientX - g.x, dy = e.clientY - g.y;
+        if (Math.hypot(dx, dy) >= 12) return;
+        lastPointerTapAt = Date.now();
+        swallowBarTouchEnd = true;
+        swallowNextGhostClick(500);
+        if (onBar) e.stopPropagation();
+        toggleLyrics();
+        return;
+      }
       lastPointerTapAt = Date.now();
       swallowBarTouchEnd = true;
       swallowNextGhostClick(500);
-      e.stopPropagation();
-      toggleLyrics();
+      var effectiveDy = Math.max(0, g.dragOriginY - e.clientY);
+      var dragFraction = effectiveDy / g.span;
+      var staleMs = performance.now() - g.lastT;
+      var upVy = -(staleMs > 80 ? 0 : g.vy * Math.max(0, 1 - staleMs / 100));
+      var shouldOpen = (dragFraction >= 0.24 && upVy >= -0.25) || (effectiveDy >= 40 && upVy >= 0.45);
+      if (g.scrubbing && PlayerPillMorph.isScrubbing()) {
+        var releaseVel = (upVy * 1000) / g.span;
+        PlayerPillMorph.endDrag(!shouldOpen, releaseVel);
+        var btnLy = $("btn-lyrics");
+        if (btnLy) btnLy.classList.toggle("on", shouldOpen);
+      } else if (shouldOpen) {
+        toggleLyrics();
+      }
+    }
+    bar.addEventListener("pointerup", function (e) {
+      clearPress();
+      if (!gesture || e.pointerId !== gesture.pid) return;
+      var g = gesture;
+      gesture = null;
+      finishBarTap(g, e, true);
     });
-    bar.addEventListener("pointercancel", function () { tap = null; swallowBarTouchEnd = false; clearPress(); });
+    window.addEventListener("pointerup", function (e) {
+      clearPress();
+      if (!gesture || e.pointerId !== gesture.pid) return;
+      var g = gesture;
+      gesture = null;
+      finishBarTap(g, e, false);
+    });
+    function cancelBarGesture(e) {
+      if (!gesture) return;
+      if (e && e.pointerId != null && e.pointerId !== gesture.pid) return;
+      var g = gesture;
+      gesture = null;
+      swallowBarTouchEnd = false;
+      clearPress();
+      if (g.mode === "swipeup" && g.scrubbing && PlayerPillMorph.isScrubbing()) {
+        PlayerPillMorph.endDrag(true, -0.8);
+      }
+    }
+    window.addEventListener("pointercancel", cancelBarGesture);
+    window.addEventListener("blur", cancelBarGesture);
     bar.addEventListener("touchend", function (e) {
       if (!swallowBarTouchEnd) return;
       swallowBarTouchEnd = false;
@@ -3626,50 +3753,136 @@
     });
   })();
   // ---------- 移动端 Tab / 搜索圆钮 ----------
-  function captureTopSearchRect() {
+  var searchFlyCancel = null;
+  function captureSearchExitState() {
     if (document.documentElement.clientWidth > 900 || !document.body.classList.contains("msearch-results")) return null;
-    var tb = $("topbar"), tbSearch = $("tbSearch");
+    var tb = $("topbar"), tbSearch = $("tbSearch"), mTabs = $("m-tabs"), input = $("search");
     if (!tb || !tb.classList.contains("searching") || !tbSearch) return null;
-    var r = tbSearch.getBoundingClientRect();
-    return r && r.width ? r : null;
+    var barRect = tbSearch.getBoundingClientRect();
+    if (!barRect || !barRect.width) return null;
+    var tabsRect = mTabs ? mTabs.getBoundingClientRect() : null;
+    var query = (input && input.value || "").trim();
+    return { barRect: barRect, tabsRect: tabsRect, query: query };
   }
-  function flyTopBarToOrb(fromRect) {
-    if (!fromRect || !fromRect.width || reduceMotion()) return;
-    var dock = $("m-dock"), orb = $("m-orb");
+  function flyTopBarToOrb(state) {
+    if (!state || !state.barRect || !state.barRect.width || reduceMotion()) return;
+    if (searchFlyCancel) { searchFlyCancel(); searchFlyCancel = null; }
+    var dock = $("m-dock"), orb = $("m-orb"), mTabs = $("m-tabs");
     if (!dock || !orb) return;
     var dockRect = dock.getBoundingClientRect();
     if (!dockRect || !dockRect.width) return;
-    var orbSize = parseFloat(getComputedStyle(document.body).getPropertyValue("--nav-orb")) || 64;
-    var toRect = {
+
+    // 冻结原位过渡，测量目标圆球与左侧导航栏的最终布局坐标（仅一次重排读值）
+    orb.style.transition = "none";
+    orb.style.visibility = "hidden";
+    if (mTabs) mTabs.style.transition = "none";
+    void dock.offsetWidth;
+
+    var orbSize = parseFloat(getComputedStyle(document.body).getPropertyValue("--nav-orb")) || 58;
+    var rawOrbRect = orb.getBoundingClientRect();
+    var toOrbRect = (rawOrbRect && rawOrbRect.width >= 10) ? rawOrbRect : {
       left: dockRect.right - orbSize,
       top: dockRect.top + (dockRect.height - orbSize) / 2,
       width: orbSize,
       height: orbSize,
     };
-    orb.style.visibility = "hidden";
+    var toTabsRect = mTabs ? mTabs.getBoundingClientRect() : null;
+    var tabsDx = (mTabs && state.tabsRect && toTabsRect && toTabsRect.width)
+      ? (state.tabsRect.left - toTabsRect.left) : 0;
+    if (mTabs && tabsDx) {
+      mTabs.style.transform = "translate3d(" + tabsDx.toFixed(2) + "px, 0, 0)";
+    }
+
+    var fromRect = state.barRect;
     var fly = document.createElement("div");
     fly.className = "m-search-fly";
-    fly.innerHTML = '<svg aria-hidden="true"><use href="#i-search"/></svg>';
-    fly.style.left = fromRect.left + "px";
-    fly.style.top = fromRect.top + "px";
-    fly.style.width = fromRect.width + "px";
-    fly.style.height = fromRect.height + "px";
+    fly.innerHTML = '<span class="msf-q"></span><svg class="msf-ico" aria-hidden="true"><use href="#i-search"/></svg>';
+    var qEl = fly.querySelector(".msf-q");
+    var icoEl = fly.querySelector(".msf-ico");
+    if (qEl) qEl.textContent = state.query || "";
+    fly.style.width = fromRect.width.toFixed(2) + "px";
+    fly.style.height = fromRect.height.toFixed(2) + "px";
+    fly.style.transform = "translate3d(" + fromRect.left.toFixed(2) + "px," + fromRect.top.toFixed(2) + "px,0)";
     document.body.appendChild(fly);
-    void fly.offsetWidth;
-    fly.style.left = toRect.left + "px";
-    fly.style.top = toRect.top + "px";
-    fly.style.width = toRect.width + "px";
-    fly.style.height = toRect.height + "px";
-    fly.classList.add("to-orb");
-    var done = false;
-    var cleanup = function () {
-      if (done) return;
-      done = true;
-      orb.style.visibility = "";
-      if (fly.parentNode) fly.remove();
+
+    var fromCx = fromRect.left + fromRect.width / 2;
+    var fromCy = fromRect.top + fromRect.height / 2;
+    var toCx = toOrbRect.left + toOrbRect.width / 2;
+    var toCy = toOrbRect.top + toOrbRect.height / 2;
+    var minH = Math.min(fromRect.height, toOrbRect.height);
+
+    var springRaw = function (x, decay, freq) {
+      return 1 - Math.exp(-decay * x) * Math.cos(freq * x);
     };
-    fly.addEventListener("transitionend", cleanup, { once: true });
-    setTimeout(cleanup, 430);
+    var springNorm = function (x, decay, freq) {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      return springRaw(x, decay, freq) / springRaw(1, decay, freq);
+    };
+
+    var DURATION = 440;
+    var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+    var caf = window.cancelAnimationFrame || clearTimeout;
+    var start = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    var rafId = 0, finished = false;
+
+    var cleanup = function () {
+      if (finished) return;
+      finished = true;
+      if (rafId) caf(rafId);
+      searchFlyCancel = null;
+      orb.style.visibility = "";
+      if (mTabs) mTabs.style.transform = "";
+      if (fly.parentNode) fly.remove();
+      raf(function () {
+        orb.style.transition = "";
+        if (mTabs) mTabs.style.transition = "";
+      });
+    };
+    searchFlyCancel = cleanup;
+
+    var tick = function (now) {
+      if (finished) return;
+      var ts = typeof now === "number" ? now : ((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now());
+      var p = Math.max(0, Math.min(1, (ts - start) / DURATION));
+
+      // 顶部搜索条更快收缩为圆球（72% 时收完宽），随后作为完整圆球轻柔落入右下角
+      var wP = Math.min(1, p / 0.72);
+      var wEase = 1 - Math.pow(1 - wP, 3);
+      var posT = springNorm(p, 7.2, 3.6);
+      var w = fromRect.width + (toOrbRect.width - fromRect.width) * wEase;
+      var h = Math.max(minH, fromRect.height + (toOrbRect.height - fromRect.height) * wEase);
+      var cx = fromCx + (toCx - fromCx) * posT;
+      var cy = fromCy + (toCy - fromCy) * posT;
+
+      fly.style.width = w.toFixed(2) + "px";
+      fly.style.height = h.toFixed(2) + "px";
+      fly.style.transform = "translate3d(" + (cx - w / 2).toFixed(2) + "px," + (cy - h / 2).toFixed(2) + "px,0)";
+
+      if (qEl) qEl.style.opacity = Math.max(0, 1 - p / 0.34).toFixed(3);
+      if (icoEl) {
+        var iP = Math.max(0, Math.min(1, (p - 0.30) / 0.42));
+        var iEase = 1 - Math.pow(1 - iP, 3);
+        icoEl.style.opacity = iEase.toFixed(3);
+        icoEl.style.transform = "scale(" + (0.65 + 0.35 * iEase).toFixed(3) + ")";
+      }
+
+      // 下落到接近底栏时（p >= 0.18），导航栏被圆球顺滑挤向左侧并带轻微弹性缩放
+      if (mTabs && tabsDx) {
+        var tp = Math.max(0, Math.min(1, (p - 0.18) / 0.82));
+        var tEase = springNorm(tp, 6.6, 4.2);
+        var curDx = tabsDx * (1 - tEase);
+        var sx = 1 - 0.018 * Math.sin(Math.PI * Math.min(1, tp * 1.4)) * (1 - tp);
+        mTabs.style.transform = "translate3d(" + curDx.toFixed(2) + "px,0,0) scaleX(" + sx.toFixed(4) + ")";
+      }
+
+      if (p < 1) {
+        rafId = raf(tick);
+      } else {
+        cleanup();
+      }
+    };
+    rafId = raf(tick);
   }
   function restoreFromSearchOrigin() {
     var backTab = searchReturnTab || "home";
@@ -3697,7 +3910,7 @@
     goHome();
   }
   window.mTab = function (name, btn) {
-    var flyFrom = captureTopSearchRect();
+    var flyState = captureSearchExitState();
     if (window.__clearMobileCompact) window.__clearMobileCompact();
     // Tab 切换不压栈且清空已压栈（#1）；任何 Tab 都先退出详情态与手机搜索态
     if (name === "library") {
@@ -3718,7 +3931,7 @@
       goHome();
       if (mainEl) mainEl.scrollTop = 0;
     }
-    if (flyFrom) flyTopBarToOrb(flyFrom);
+    if (flyState) flyTopBarToOrb(flyState);
   };
   // #38b：`.main` 带 position:absolute + z-index:0，**自成层叠上下文**，所以搜索胶囊待在
   // .main 里时无论 z-index 写多高，都压不过 .main(0) 之上的 #up-panel(90)——UP 作品页里
@@ -3756,6 +3969,7 @@
     searchReturnView = app.dataset.view || "home";
     syncNavOrbIcon(searchReturnTab);
     collapseOverlays();
+    if (window.__clearMobileCompact) window.__clearMobileCompact();
     document.body.classList.add("msearch-browse");
     document.body.dataset.mtab = "search";
     app.dataset.view = "search-browse";
@@ -3784,10 +3998,10 @@
     restoreFromSearchOrigin();
   };
   window.__exitMobileSearchResults = function (opts) {
-    var fromRect = (opts && opts.skipFly) ? null : captureTopSearchRect();
+    var flyState = (opts && opts.skipFly) ? null : captureSearchExitState();
     clearMobileSearchState();
     if (!(opts && opts.skipRestore)) restoreFromSearchOrigin();
-    if (fromRect) flyTopBarToOrb(fromRect);
+    if (flyState) flyTopBarToOrb(flyState);
   };
   window.clearMobileSearchQuery = function (e) {
     if (e) e.stopPropagation();
@@ -3817,8 +4031,9 @@
       enterMobileSearchBrowse();
       return;
     }
-    // State 1 → State 2：再次点击下方展开的搜索条 → 飞升到顶部并唤出输入法
+    // State 1 → State 2：再次点击下方展开（或已收起）的搜索条 → 取消紧致态并飞升唤出输入法
     if (!document.body.classList.contains("msearch-input") && window.__enterMobileSearchInput) {
+      if (window.__clearMobileCompact) window.__clearMobileCompact();
       window.__enterMobileSearchInput();
     }
   };

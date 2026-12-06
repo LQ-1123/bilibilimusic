@@ -71,7 +71,7 @@ def test_web_playlist_create_blank_creates_numbered_playlist(db_env):
     resp2 = asyncio.run(web_playlist_create(_req("/web/playlists/create", bili=bili), name="   "))
     assert resp2.status_code == 200
     assert resp2.body.decode("utf-8") == "新建播放列表2"
-    assert created_titles == ["bilimusic- 新建播放列表1", "bilimusic- 新建播放列表2"]
+    assert created_titles == ["bilimusic-新建播放列表1", "bilimusic-新建播放列表2"]
 
 
 def test_playlists_partial_library_mode_renders_shelf_without_all_songs(db_env):

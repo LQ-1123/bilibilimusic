@@ -2,7 +2,7 @@
 
 from sqlmodel import or_, select
 
-from app.db.models import Album, Song
+from app.db.models import Album, PlaylistSong, Song
 from app.db.session import new_session
 from app.storage.files import FileStore
 
@@ -20,7 +20,8 @@ def list_songs(
         if only_collected:
             stmt = stmt.where(Song.collected == True)  # noqa: E712
         if playlist_id:
-            stmt = stmt.where(Song.playlist_id == playlist_id)  # type: ignore[attr-defined]
+            sub = select(PlaylistSong.song_id).where(PlaylistSong.playlist_id == playlist_id)
+            stmt = stmt.where(or_(Song.playlist_id == playlist_id, Song.id.in_(sub)))  # type: ignore[attr-defined]
         if q.strip():
             kw = f"%{q.strip()}%"
             stmt = stmt.where(or_(Song.title.like(kw), Song.artist.like(kw)))
@@ -77,6 +78,172 @@ def claim_song_to_album(song_id: int, album_id: int, track_no: int, *,
         session.commit()
 
 
+def _upsert_playlist_link(
+    session, song_id: int, playlist_id: int, fav_folder_id: int | None = None
+) -> PlaylistSong | None:
+    if not song_id or not playlist_id:
+        return None
+    link = session.exec(
+        select(PlaylistSong).where(
+            PlaylistSong.playlist_id == playlist_id,
+            PlaylistSong.song_id == song_id,
+        )
+    ).first()
+    if link is None:
+        link = PlaylistSong(
+            playlist_id=playlist_id,
+            song_id=song_id,
+            fav_folder_id=int(fav_folder_id or 0),
+        )
+        session.add(link)
+    elif fav_folder_id is not None and link.fav_folder_id != fav_folder_id:
+        link.fav_folder_id = int(fav_folder_id)
+        session.add(link)
+    return link
+
+
+def _delete_song_links(session, song_id: int) -> None:
+    links = session.exec(select(PlaylistSong).where(PlaylistSong.song_id == song_id)).all()
+    for lk in links:
+        session.delete(lk)
+
+
+def list_playlist_links(playlist_id: int = 0, song_id: int = 0) -> list[PlaylistSong]:
+    with new_session() as session:
+        stmt = select(PlaylistSong)
+        if playlist_id:
+            stmt = stmt.where(PlaylistSong.playlist_id == playlist_id)
+        if song_id:
+            stmt = stmt.where(PlaylistSong.song_id == song_id)
+        return list(session.exec(stmt).all())
+
+
+def ensure_playlist_links() -> None:
+    """把存量/未同步的 Song.playlist_id 补齐为 PlaylistSong 关联行（幂等）。"""
+    with new_session() as session:
+        songs = session.exec(select(Song).where(Song.playlist_id > 0)).all()  # type: ignore[attr-defined]
+        existing = {
+            (lk.playlist_id, lk.song_id)
+            for lk in session.exec(select(PlaylistSong)).all()
+        }
+        changed = False
+        for s in songs:
+            if s.id is None:
+                continue
+            key = (s.playlist_id, s.id)
+            if key not in existing:
+                session.add(
+                    PlaylistSong(
+                        playlist_id=s.playlist_id,
+                        song_id=s.id,
+                        fav_folder_id=s.fav_folder_id,
+                    )
+                )
+                existing.add(key)
+                changed = True
+        if changed:
+            session.commit()
+
+
+def add_song_to_playlist(song_id: int, playlist_id: int, fav_folder_id: int = 0) -> bool:
+    """把歌曲加入指定歌单（保留原歌单归属，支持一首歌同属多个歌单）。返回是否新增了关联。"""
+    with new_session() as session:
+        song = session.get(Song, song_id)
+        if song is None or not playlist_id:
+            return False
+        existing = session.exec(
+            select(PlaylistSong).where(
+                PlaylistSong.playlist_id == playlist_id,
+                PlaylistSong.song_id == song_id,
+            )
+        ).first()
+        if existing is not None:
+            if fav_folder_id and existing.fav_folder_id != fav_folder_id:
+                existing.fav_folder_id = fav_folder_id
+                session.add(existing)
+                session.commit()
+            return False
+        if song.playlist_id and song.id is not None:
+            _upsert_playlist_link(session, song.id, song.playlist_id, song.fav_folder_id)
+        session.add(
+            PlaylistSong(
+                playlist_id=playlist_id,
+                song_id=song_id,
+                fav_folder_id=int(fav_folder_id or 0),
+            )
+        )
+        if not song.playlist_id:
+            song.playlist_id = playlist_id
+        if fav_folder_id and not song.fav_folder_id:
+            song.fav_folder_id = fav_folder_id
+        session.add(song)
+        session.commit()
+        return True
+
+
+def set_playlist_fav_folder(song_id: int, playlist_id: int, fav_folder_id: int) -> None:
+    """记录某首歌在指定歌单对应 B 站收藏夹的 media_id。"""
+    with new_session() as session:
+        song = session.get(Song, song_id)
+        if song is None or not playlist_id:
+            return
+        _upsert_playlist_link(session, song_id, playlist_id, fav_folder_id)
+        if song.playlist_id == playlist_id or (fav_folder_id and not song.fav_folder_id):
+            if not song.playlist_id:
+                song.playlist_id = playlist_id
+            if song.playlist_id == playlist_id or not song.fav_folder_id:
+                song.fav_folder_id = fav_folder_id
+            session.add(song)
+        session.commit()
+
+
+def remove_song_from_playlist(song_id: int, playlist_id: int) -> int:
+    """仅把歌曲从指定歌单移除，保留它在其他歌单的归属；返回该歌单曾记录的 fav_folder_id。"""
+    with new_session() as session:
+        song = session.get(Song, song_id)
+        link = session.exec(
+            select(PlaylistSong).where(
+                PlaylistSong.playlist_id == playlist_id,
+                PlaylistSong.song_id == song_id,
+            )
+        ).first()
+        removed_fid = link.fav_folder_id if link is not None else 0
+        if link is not None:
+            session.delete(link)
+            session.flush()
+        if song is not None and song.playlist_id == playlist_id:
+            other = session.exec(
+                select(PlaylistSong)
+                .where(PlaylistSong.song_id == song_id)
+                .order_by(PlaylistSong.id)
+            ).first()
+            if other is not None:
+                song.playlist_id = other.playlist_id
+                song.fav_folder_id = other.fav_folder_id
+            else:
+                song.playlist_id = 0
+                song.fav_folder_id = 0
+            session.add(song)
+        session.commit()
+        return removed_fid
+
+
+def song_fav_folders(song_id: int) -> list[int]:
+    """返回歌曲在所有 bilimusic 系收藏夹中记录过的 media_id（去重保序）。"""
+    with new_session() as session:
+        fids: list[int] = []
+        links = session.exec(
+            select(PlaylistSong).where(PlaylistSong.song_id == song_id).order_by(PlaylistSong.id)
+        ).all()
+        for lk in links:
+            if lk.fav_folder_id and lk.fav_folder_id not in fids:
+                fids.append(lk.fav_folder_id)
+        song = session.get(Song, song_id)
+        if song is not None and song.fav_folder_id and song.fav_folder_id not in fids:
+            fids.append(song.fav_folder_id)
+        return fids
+
+
 def uncollect_bvid_rows(bvid: str, album_id: int) -> list[int]:
     """把某视频在指定容器内的全部分 P 行退回「目录态」（collected=False）。
 
@@ -94,7 +261,9 @@ def uncollect_bvid_rows(bvid: str, album_id: int) -> list[int]:
                 song.playlist_id = 0
                 song.fav_folder_id = 0
                 session.add(song)
-                changed.append(song.id)
+                if song.id is not None:
+                    _delete_song_links(session, song.id)
+                    changed.append(song.id)
         session.commit()
         return changed
 
@@ -114,8 +283,10 @@ def collect_song(song_id: int, playlist_id: int = 0) -> Song | None:
         if song is None:
             return None
         song.collected = True
-        song.playlist_id = playlist_id
+        if not song.playlist_id:
+            song.playlist_id = playlist_id
         session.add(song)
+        _upsert_playlist_link(session, song_id, playlist_id, song.fav_folder_id if song.playlist_id == playlist_id else None)
         session.commit()
         session.refresh(song)
         return song
@@ -149,6 +320,8 @@ def update_fav_folder(song_id: int, folder_id: int) -> None:
         if song is not None and folder_id:
             song.fav_folder_id = folder_id
             session.add(song)
+            if song.playlist_id:
+                _upsert_playlist_link(session, song_id, song.playlist_id, folder_id)
             session.commit()
 
 
@@ -171,6 +344,7 @@ def uncollect_song(song_id: int) -> bool:
         song.collected = False
         song.playlist_id = 0
         session.add(song)
+        _delete_song_links(session, song_id)
         session.commit()
         return True
 
@@ -179,8 +353,19 @@ def update_playlist(song_id: int, playlist_id: int) -> None:
     with new_session() as session:
         song = session.get(Song, song_id)
         if song is not None and playlist_id:
+            old_pid = song.playlist_id
+            if old_pid and old_pid != playlist_id:
+                old_link = session.exec(
+                    select(PlaylistSong).where(
+                        PlaylistSong.playlist_id == old_pid,
+                        PlaylistSong.song_id == song_id,
+                    )
+                ).first()
+                if old_link is not None:
+                    session.delete(old_link)
             song.playlist_id = playlist_id
             session.add(song)
+            _upsert_playlist_link(session, song_id, playlist_id, song.fav_folder_id)
             session.commit()
 
 
@@ -208,6 +393,7 @@ def delete_song(song_id: int, files: FileStore | None) -> bool:
         if song is None:
             return False
         session.delete(song)
+        _delete_song_links(session, song_id)
         # 清理关联的分析缓存
         from app.db.models import TrackAnalysisRow
 

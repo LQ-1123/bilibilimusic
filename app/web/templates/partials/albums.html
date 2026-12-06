@@ -1,11 +1,17 @@
 {% for album in albums %}
 <button type="button" class="poster album-card" data-album="{{ album.id }}" data-name="{{ album.title }}" onclick="openDetailFrom(this)" title="打开{{ '合集' if album.kind == 'series' else '专辑' }}「{{ album.title }}」">
-  <span class="alb-cov">
-    {% if album.coverUrl %}
-    <img src="{{ album.coverUrl }}" alt="" loading="lazy" referrerpolicy="no-referrer">
-    {% else %}
-    <svg width="28" height="28" aria-hidden="true"><use href="#i-note"/></svg>
-    {% endif %}
+  <span class="alb-stack">
+    <span class="alb-cov">
+      {% if album.coverUrl %}
+      <img src="{{ album.coverUrl }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+      {% else %}
+      <svg width="28" height="28" aria-hidden="true"><use href="#i-note"/></svg>
+      {% endif %}
+      <span class="alb-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><use href="#i-lib-album"/></svg>
+        <span>{{ '合集' if album.kind == 'series' else '专辑' }}</span>
+      </span>
+    </span>
   </span>
   <span class="alb-t1">{{ album.title }}</span>
   <span class="alb-t2">{% if album.kind == 'series' %}合集 · {% endif %}{{ album.artist }} · {{ album.count_text }}</span>

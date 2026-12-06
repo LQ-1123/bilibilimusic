@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.config import settings
-from app.db.models import Album, ImportTask, LoudnessRow, PlayLog, Song  # noqa: F401  (导入以注册表结构)
+from app.db.models import Album, ImportTask, LoudnessRow, PlayLog, Playlist, PlaylistSong, Song  # noqa: F401  (导入以注册表结构)
 
 _engines: dict[str, object] = {}
 _current_mid: str | None = None  # None = 待定库（legacy 路径 data/bilibili_music.db）
@@ -178,6 +178,12 @@ def _migrate(engine) -> None:
                 "WHERE cover_url LIKE 'http://%'"
             )
     _shorten_album_child_titles(engine, insp)
+    if "playlistsong" in insp.get_table_names():
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT OR IGNORE INTO playlistsong (playlist_id, song_id, fav_folder_id, created_at) "
+                "SELECT playlist_id, id, fav_folder_id, created_at FROM song WHERE playlist_id > 0"
+            )
 
 
 def _shorten_album_child_titles(engine, insp) -> None:

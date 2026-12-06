@@ -1,4 +1,16 @@
-﻿## BiliMusic v2.4.0: 云母雾面 UI 焕新 + 回顾 + 直接进入 / Smoked Mica redesign + Recap + no splash
+﻿## BiliMusic v2.5.0: 多歌单同步 + 搜索与详情视觉焕新 + 纯净光球串流 / Multi-playlist sync, Search & Detail UI, Pure Orb Streaming
+
+本次为 **Android 端专属更新版（v2.5.0 / versionCode 18）**：聚焦多歌单 B 站双向同步、移动端搜索流顺滑收放、专辑/详情页视觉重构以及高灵敏度无卡片光球串流体验。
+
+- **多歌单 ⇆ B 站 `bilimusic-<播放列表名>` 收藏夹**：支持同一视频同时存在于多个 B 站收藏夹，本地新增 `PlaylistSong` 多对多关联表；加歌入新列表不再移出原列表与「我的曲库」，双向同步自动收养全部 `bilimusic-*` 收藏夹且不重复计数。 / Multi-playlist support backed by Bilibili `bilimusic-<name>` folders via a many-to-many `PlaylistSong` table.
+- **搜索体验与收球动画**：支持搜索浏览页下滑收起底部展开搜索条；修复「热门搜索」标签点击拦截问题并直达搜索结果页；从搜索结果切换回其他 Tab 时，顶部搜索胶囊通过 rAF 连续收缩成右下角搜索球并顺滑将导航栏挤回左侧。 / Scroll-collapse on Browse, instant hot-tag search navigation, and continuous rAF search-to-orb exit choreography.
+- **专辑识别与详情页操作栏重做**：专辑与合集封面增加顶部双层叠放封套及右下角磨砂角标以清晰区分单曲；详情页头部操作栏重做为无描边的主次色调按钮与紧凑圆形图标按钮。 / Layered sleeve stacks & frosted badges on Album cards; redesigned borderless detail hero actions.
+- **纯净光球串流与播放条交互**：上滑播放条跟手展开播放页；长按进入零解释文案、零卡片框的纯净悬浮光球舞台，支持高灵敏度轻滑下拖回到本机播放，并修复紧致态回弹卡顿、每秒刷新闪烁与长按未拖动卡死问题；统一弹层弹性缩放与切歌光晕过渡。 / Sensitive swipe-down to return local playback, jitter-free 1Hz sync, tap-anywhere dismiss, and a clean text-free orb streaming stage.
+- **产物**：仅构建并发布 Android APK：`BiliMusic-2.5.0-android.apk`（`versionCode 18`）。
+
+---
+
+## BiliMusic v2.4.0: 云母雾面 UI 焕新 + 回顾 + 直接进入 / Smoked Mica redesign + Recap + no splash
 
 v2.4 主题「去塑料味」：整套界面换成云母雾面质感，新增「回顾」听歌洞察页，并砍掉开屏页直接进入。
 
