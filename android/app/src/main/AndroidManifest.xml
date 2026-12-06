@@ -21,6 +21,16 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".LockScreenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.BiliMusic"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
         <service android:name=".MediaPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

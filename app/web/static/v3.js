@@ -99,17 +99,11 @@
   applyTheme();
   paintThemeUI();
 
-  // ---------- 侧栏主导航：首页=返回主页；推荐=推荐视图；其余跳转待用户指定 ----------
+  // ---------- 侧栏主导航：首页=返回主页；其余跳转 ----------
   window.navGo = function (btn) {
     var nav = btn.dataset.nav;
     if (nav === "home") {
       if (window.goHome) goHome();
-    } else if (nav === "recommend") {
-      collapseOverlays();
-      $("app").dataset.view = "recommend";
-      document.body.classList.remove("in-detail");
-      if (window.switchView) switchView("recommend");
-      if (mainEl) mainEl.scrollTop = 0;
     } else if (nav === "up") {
       collapseOverlays();
       $("app").dataset.view = "up";
@@ -848,7 +842,7 @@
     var app = $("app");
     if (!app) return;
     var view = app.dataset.view;
-    var nav = view === "detail" ? (dtState.kind === "rec" ? "recommend" : "") : view;
+    var nav = view === "detail" ? (dtState.kind === "rec" ? "home" : "") : view;
     if (document.activeElement === $("search")) nav = "search";
     var playlist = nav !== "search" && view === "detail" && dtState.kind === "user" ? String(dtState.id) : null;
     document.querySelectorAll(".side-nav [data-nav]").forEach(function (button) {

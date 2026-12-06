@@ -1,11 +1,14 @@
-﻿## BiliMusic v2.5.0: 多歌单同步 + 搜索与详情视觉焕新 + 纯净光球串流 / Multi-playlist sync, Search & Detail UI, Pure Orb Streaming
+﻿## BiliMusic v2.5.0: 多歌单同步 + 原生锁屏全屏封面 + 动态 GIF 开屏 + 纯净光球串流 / Multi-playlist sync, Lock Screen Cover, Animated Splash & Orb Streaming
 
-本次为 **Android 端专属更新版（v2.5.0 / versionCode 18）**：聚焦多歌单 B 站双向同步、移动端搜索流顺滑收放、专辑/详情页视觉重构以及高灵敏度无卡片光球串流体验。
+本次为 **Android 端专属发布版（v2.5.0 / versionCode 18）**：涵盖多歌单 B 站双向同步、Android 原生锁屏全屏专辑封面、冷启动无缝循环 GIF 开屏动画、移动端搜索与专辑/详情视觉焕新、高灵敏度无卡片光球串流以及桌面端侧栏精简。
 
 - **多歌单 ⇆ B 站 `bilimusic-<播放列表名>` 收藏夹**：支持同一视频同时存在于多个 B 站收藏夹，本地新增 `PlaylistSong` 多对多关联表；加歌入新列表不再移出原列表与「我的曲库」，双向同步自动收养全部 `bilimusic-*` 收藏夹且不重复计数。 / Multi-playlist support backed by Bilibili `bilimusic-<name>` folders via a many-to-many `PlaylistSong` table.
 - **搜索体验与收球动画**：支持搜索浏览页下滑收起底部展开搜索条；修复「热门搜索」标签点击拦截问题并直达搜索结果页；从搜索结果切换回其他 Tab 时，顶部搜索胶囊通过 rAF 连续收缩成右下角搜索球并顺滑将导航栏挤回左侧。 / Scroll-collapse on Browse, instant hot-tag search navigation, and continuous rAF search-to-orb exit choreography.
 - **专辑识别与详情页操作栏重做**：专辑与合集封面增加顶部双层叠放封套及右下角磨砂角标以清晰区分单曲；详情页头部操作栏重做为无描边的主次色调按钮与紧凑圆形图标按钮。 / Layered sleeve stacks & frosted badges on Album cards; redesigned borderless detail hero actions.
 - **纯净光球串流与播放条交互**：上滑播放条跟手展开播放页；长按进入零解释文案、零卡片框的纯净悬浮光球舞台，支持高灵敏度轻滑下拖回到本机播放，并修复紧致态回弹卡顿、每秒刷新闪烁与长按未拖动卡死问题；统一弹层弹性缩放与切歌光晕过渡。 / Sensitive swipe-down to return local playback, jitter-free 1Hz sync, tap-anywhere dismiss, and a clean text-free orb streaming stage.
+- **Android 原生锁屏全屏封面**：新增原生 `LockScreenActivity`，播放音乐锁屏亮屏时展示全屏虚化专辑底图、大号时间与日期、居中大图封面（带播放/暂停弹性缩放）、底部磨砂播放控制卡与可拖动进度条及上滑解锁；可在右上角头像菜单开关。 / Native Android full-screen lock screen album cover with blurred backdrop, clock, frosted playback/seek card, swipe-up unlock, and avatar menu toggle.
+- **冷启动动态 GIF 开屏动画**：新增简约无缝循环动态 GIF 开屏（浅色/深色主题双版自适应，WebView 首帧就绪后平滑淡出），彻底消除冷启动白屏体验。 / Minimal seamless-loop animated GIF splash screen (light & dark themes) replacing the cold-start white screen.
+- **桌面端侧栏精简**：移除桌面端左侧与「首页」重复的「推荐」导航项及冗余视图。 / Removed redundant desktop sidebar "推荐" entry.
 - **产物**：仅构建并发布 Android APK：`BiliMusic-2.5.0-android.apk`（`versionCode 18`）。
 
 ---

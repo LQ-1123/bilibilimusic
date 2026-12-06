@@ -10,6 +10,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -26,6 +27,7 @@ public final class MediaPlaybackService extends Service {
     static final String ACTION_TOGGLE = "io.github.lq1123.bilimusic.TOGGLE";
     static final String ACTION_PREV = "io.github.lq1123.bilimusic.PREV";
     static final String ACTION_NEXT = "io.github.lq1123.bilimusic.NEXT";
+    static final String ACTION_SEEK = "io.github.lq1123.bilimusic.SEEK";
     static final String ACTION_SYNC = "io.github.lq1123.bilimusic.SYNC";
 
     private static String lastTitle = "BiliMusic";
@@ -34,7 +36,66 @@ public final class MediaPlaybackService extends Service {
     private static Bitmap lastCover;
     private static long lastPosition = 0;
     private static long lastDuration = 0;
+    private static long lastUpdateElapsedMs = 0;
     private static boolean paused = true;
+
+    public static final class PlaybackSnapshot {
+        public final String title;
+        public final String artist;
+        public final String coverUrl;
+        public final Bitmap cover;
+        public final long positionSec;
+        public final long durationSec;
+        public final boolean paused;
+        public final long updatedElapsedMs;
+
+        PlaybackSnapshot(String title, String artist, String coverUrl, Bitmap cover,
+                         long positionSec, long durationSec, boolean paused, long updatedElapsedMs) {
+            this.title = title;
+            this.artist = artist;
+            this.coverUrl = coverUrl;
+            this.cover = cover;
+            this.positionSec = positionSec;
+            this.durationSec = durationSec;
+            this.paused = paused;
+            this.updatedElapsedMs = updatedElapsedMs;
+        }
+
+        public long livePositionSec() {
+            long base = Math.max(0L, positionSec);
+            if (paused || updatedElapsedMs <= 0L) return durationSec > 0 ? Math.min(durationSec, base) : base;
+            long deltaSec = Math.max(0L, (SystemClock.elapsedRealtime() - updatedElapsedMs) / 1000L);
+            long live = base + deltaSec;
+            return durationSec > 0 ? Math.min(durationSec, live) : live;
+        }
+    }
+
+    public static PlaybackSnapshot getSnapshot() {
+        return new PlaybackSnapshot(
+            lastTitle, lastArtist, lastCoverUrl, lastCover,
+            lastPosition, lastDuration, paused, lastUpdateElapsedMs
+        );
+    }
+
+    public static void dispatchToggle(android.content.Context ctx) {
+        MainActivity.evalInPage("BiliPlayer.toggle()");
+    }
+
+    public static void dispatchPrev(android.content.Context ctx) {
+        MainActivity.evalInPage("BiliPlayer.skip(-1)");
+    }
+
+    public static void dispatchNext(android.content.Context ctx) {
+        MainActivity.evalInPage("BiliPlayer.skip(1)");
+    }
+
+    public static void dispatchSeek(android.content.Context ctx, long posMs) {
+        long clampedMs = Math.max(0L, posMs);
+        lastPosition = clampedMs / 1000L;
+        lastUpdateElapsedMs = SystemClock.elapsedRealtime();
+        MainActivity.evalInPage("window.BiliPlayer&&BiliPlayer.seekTo&&BiliPlayer.seekTo(" + (clampedMs / 1000.0) + ")");
+        LockScreenActivity.notifyStateChanged();
+    }
 
     private MediaSessionCompat session;
     /** #45：播放期间持有的 CPU / Wi-Fi 锁（息屏与切后台时系统会把两者降频，流式音频随即断供）。 */
@@ -54,6 +115,7 @@ public final class MediaPlaybackService extends Service {
             @Override public void onPause() { MainActivity.evalInPage("BiliPlayer.toggle()"); }
             @Override public void onSkipToNext() { MainActivity.evalInPage("BiliPlayer.skip(1)"); }
             @Override public void onSkipToPrevious() { MainActivity.evalInPage("BiliPlayer.skip(-1)"); }
+            @Override public void onSeekTo(long pos) { dispatchSeek(MediaPlaybackService.this, pos); }
         });
         // 媒体按钮/传输控件要显式打开，否则媒体卡上的按钮与点按无响应（#29）
         session.setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS
@@ -72,6 +134,10 @@ public final class MediaPlaybackService extends Service {
         if (ACTION_TOGGLE.equals(action)) { MainActivity.evalInPage("BiliPlayer.toggle()"); return START_STICKY; }
         if (ACTION_PREV.equals(action)) { MainActivity.evalInPage("BiliPlayer.skip(-1)"); return START_STICKY; }
         if (ACTION_NEXT.equals(action)) { MainActivity.evalInPage("BiliPlayer.skip(1)"); return START_STICKY; }
+        if (ACTION_SEEK.equals(action) && intent != null) {
+            dispatchSeek(this, intent.getLongExtra("positionMs", 0L));
+            return START_STICKY;
+        }
         if (intent != null) {
             String title = intent.getStringExtra("title");
             String artist = intent.getStringExtra("artist");
@@ -82,16 +148,56 @@ public final class MediaPlaybackService extends Service {
             lastPosition = intent.getLongExtra("position", lastPosition);
             lastDuration = intent.getLongExtra("duration", lastDuration);
             paused = intent.getBooleanExtra("paused", paused);
+            lastUpdateElapsedMs = SystemClock.elapsedRealtime();
         }
         registerNoisyReceiver();
+        registerScreenReceiver();
         if (paused) releaseLocks(); else acquireLocks();   // #45：出声才拿锁，暂停就交还
         updateSessionState();
+        LockScreenActivity.notifyStateChanged();
         startForeground(NOTIFICATION_ID, buildNotification());
         return START_STICKY;
     }
 
     // 耳机拔出（#4）：AUDIO_BECOMING_NOISY 时暂停页面播放（Chromium 不处理此广播）
     private android.content.BroadcastReceiver noisyReceiver;
+    private android.content.BroadcastReceiver screenReceiver;
+
+    private void registerScreenReceiver() {
+        if (screenReceiver != null) return;
+        screenReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+                if (intent == null) return;
+                String act = intent.getAction();
+                if (Intent.ACTION_SCREEN_OFF.equals(act)) {
+                    boolean enabled = getSharedPreferences("bm", MODE_PRIVATE).getBoolean("lockScreenCover", true);
+                    if (running && !paused && enabled) {
+                        try {
+                            Intent lockIntent = new Intent(MediaPlaybackService.this, LockScreenActivity.class);
+                            lockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+                            startActivity(lockIntent);
+                        } catch (Exception ignored) {}
+                    }
+                } else if (Intent.ACTION_USER_PRESENT.equals(act)) {
+                    LockScreenActivity.closeIfOpen();
+                }
+            }
+        };
+        android.content.IntentFilter filter = new android.content.IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(screenReceiver, filter);
+    }
+
+    private void unregisterScreenReceiver() {
+        if (screenReceiver != null) {
+            try { unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
+            screenReceiver = null;
+        }
+    }
 
     private void registerNoisyReceiver() {
         if (noisyReceiver != null) return;
@@ -101,8 +207,10 @@ public final class MediaPlaybackService extends Service {
                 // 直接暂停媒体元素（pause 事件会同步 UI 与壳层通知图标；toggle 在暂停态会误恢复）
                 MainActivity.evalInPage("document.getElementById('audio').pause()");
                 paused = true;
+                lastUpdateElapsedMs = SystemClock.elapsedRealtime();
                 startForeground(NOTIFICATION_ID, buildNotification());
                 updateSessionState();
+                LockScreenActivity.notifyStateChanged();
             }
         };
         registerReceiver(noisyReceiver, new android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY));
@@ -130,7 +238,7 @@ public final class MediaPlaybackService extends Service {
         session.setPlaybackState(new PlaybackStateCompat.Builder()
             .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE
                 | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-                | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS)
+                | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SEEK_TO)
             .setState(paused ? PlaybackStateCompat.STATE_PAUSED : PlaybackStateCompat.STATE_PLAYING,
                 positionMs, speed)
             .build());
@@ -170,7 +278,13 @@ public final class MediaPlaybackService extends Service {
                 // 竞态保护：解码期间可能已切歌，url 不再是当前封面就丢弃
                 if (bitmap != null && url.equals(lastCoverUrl)) {
                     lastCover = bitmap;
-                    mainHandler.post(() -> { if (running) { updateSessionState(); startForeground(NOTIFICATION_ID, buildNotification()); } });
+                    mainHandler.post(() -> {
+                        if (running) {
+                            updateSessionState();
+                            LockScreenActivity.notifyStateChanged();
+                            startForeground(NOTIFICATION_ID, buildNotification());
+                        }
+                    });
                 }
             } catch (Exception ignored) {
             }
@@ -215,6 +329,8 @@ public final class MediaPlaybackService extends Service {
     @Override public void onDestroy() {
         running = false;
         unregisterNoisyReceiver();
+        unregisterScreenReceiver();
+        LockScreenActivity.closeIfOpen();
         releaseLocks();   // #45
         if (session != null) { session.release(); session = null; }
         stopForeground(STOP_FOREGROUND_REMOVE);

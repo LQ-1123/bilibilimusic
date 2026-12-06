@@ -1276,6 +1276,24 @@
   window.requestBatteryWhitelist = function () {
     try { if (window.BiliMusicNative) BiliMusicNative.requestIgnoreBatteryOptimization(); } catch (e) {}
   };
+  function paintLockScreenRow() {
+    var row = $("acct-lockscreen"), label = $("acct-lockscreen-label");
+    if (!row || !window.BiliMusicNative || !BiliMusicNative.lockScreenEnabled) return;
+    try {
+      row.classList.remove("hidden");
+      if (label) label.textContent = "锁屏全屏封面 · " + (BiliMusicNative.lockScreenEnabled() ? "开" : "关");
+    } catch (e) {}
+  }
+  paintLockScreenRow();
+  window.toggleLockScreenCover = function () {
+    try {
+      if (!window.BiliMusicNative || !BiliMusicNative.lockScreenEnabled || !BiliMusicNative.setLockScreenEnabled) return;
+      var next = !BiliMusicNative.lockScreenEnabled();
+      BiliMusicNative.setLockScreenEnabled(next);
+      paintLockScreenRow();
+      window.__toast && window.__toast(next ? "已开启锁屏全屏封面" : "已关闭锁屏全屏封面");
+    } catch (e) {}
+  };
 
   // ---------- T1 轻缓存：只有一行状态 + 一键清空（无管理界面） ----------
   // 听歌统计与缓存行联动刷新（验收反馈②：别让数字停在旧值）：落账/清缓存/回前台/
@@ -2420,6 +2438,25 @@
     },
     toggle: function () { $("btn-toggle").click(); },
     skip: skip,
+    seekTo: function (sec) {
+      var s = Math.max(0, Number(sec) || 0);
+      if (mirror && window.__sessionSync && window.__sessionSync.remoteSeek) {
+        window.__sessionSync.remoteSeek(s);
+        return;
+      }
+      var dur = Number(audio.duration) || 0;
+      var clamped = dur > 0 ? Math.min(dur, s) : s;
+      try { audio.currentTime = clamped; } catch (e) {}
+      if (dur > 0 && seek) {
+        seek.value = Math.round((clamped / dur) * 1000);
+        syncSeekFill();
+      }
+      try {
+        if (window.BiliMusicNative && BiliMusicNative.playbackProgress) {
+          BiliMusicNative.playbackProgress(clamped, dur);
+        }
+      } catch (e) {}
+    },
     currentId: function () { return playlist[current] ? playlist[current].id : null; },
     isPlaying: function () { return !!audio.src && !audio.paused; },
     songs: fetchSongs, // v3.js 搜索下拉用

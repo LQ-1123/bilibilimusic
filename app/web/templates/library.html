@@ -49,23 +49,6 @@
   <div style="height:26px"></div>
 </section>
 
-<!-- 推荐视图：顶部歌单横幅架 → 每日精选全量曲目 → 其余歌单各一条横栏 -->
-<section class="view" id="view-recommend">
-  <div class="sec">
-    <div class="sec-head"><h2>推荐歌单</h2><span class="hint">点封面进歌单详情</span></div>
-    <div class="rack" hx-get="/partials/rec-playlists" hx-trigger="revealed" hx-swap="innerHTML"></div>
-  </div>
-
-  <div class="sec">
-    <div class="sec-head"><h2>每日精选</h2><span class="hint">每日轮换 · 实时流试听</span></div>
-    <div hx-get="/partials/rec-genre-tracks?genre=daily&layout=dcols" hx-trigger="revealed" hx-swap="innerHTML"></div>
-  </div>
-
-  <div hx-get="/partials/recommend-shelves" hx-trigger="revealed, recsChanged from:body" hx-swap="innerHTML"></div>
-
-  <div style="height:26px"></div>
-</section>
-
 <!-- 资料库（手机端「资料库」Tab，Apple Music 风格：大标题 + 分类列表 + 最近添加双列网格） -->
 <section class="view" id="view-library">
   <header class="mlib-head">

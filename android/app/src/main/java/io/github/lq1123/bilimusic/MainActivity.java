@@ -28,6 +28,11 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private android.widget.FrameLayout rootView;
+    private android.widget.FrameLayout splashView;
+    private android.widget.TextView splashBrand;
+    private android.graphics.drawable.Drawable splashDrawable;
+    private boolean splashDismissed;
     private String origin;
     /** #26 当前页面实际加载的 origin：内嵌后端或局域网发现的电脑后端（导航放行/登录跳转都认它）。 */
     private volatile String pageOrigin;
@@ -53,9 +58,19 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         pendingShare = shareTextOf(getIntent());  // #25：冷启动就是「分享到 BiliMusic」的情况
-        // 砍掉开屏页：直接进入 WebView 容器（纯底色防白闪），后端就绪后直接加载页面
+        // 原生动画开屏页（跟随深浅主题，避免后端/WebView 冷启动白屏等待）
         initWebView();
-        setContentView(web);
+        rootView = new android.widget.FrameLayout(this);
+        rootView.setBackgroundColor(isSystemDark() ? 0xFF111215 : 0xFFFFFFFF);
+        rootView.addView(web, new android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        splashView = buildSplashOverlay();
+        rootView.addView(splashView, new android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(rootView);
+        applySystemBarTheme(!isSystemDark());
         activeWeb = web; // 供通知按钮回控页面播放器（#3 第一段）
         setupEdgeToEdge();
         new Thread(() -> {
@@ -91,6 +106,7 @@ public class MainActivity extends Activity {
             } catch (Exception error) {
                 android.util.Log.e("BiliMusic", "Startup failed", error);
                 runOnUiThread(() -> {
+                    dismissSplash();
                     if (!isFinishing() && !isDestroyed()) {
                         new AlertDialog.Builder(MainActivity.this)
                             .setTitle("启动失败")
@@ -129,6 +145,15 @@ public class MainActivity extends Activity {
 
     private void pushInsets(int top, int bottom, int left, int right) {
         insTop = top; insBottom = bottom; insLeft = left; insRight = right;
+        if (splashBrand != null && !splashDismissed) {
+            android.widget.FrameLayout.LayoutParams lp =
+                (android.widget.FrameLayout.LayoutParams) splashBrand.getLayoutParams();
+            int nextBottom = bottom + dp(46);
+            if (lp.bottomMargin != nextBottom) {
+                lp.bottomMargin = nextBottom;
+                splashBrand.setLayoutParams(lp);
+            }
+        }
         if (web == null) return;
         // insets 是物理像素；CSS 变量按 WebView 的 CSS px 消费，必须除以 density
         float d = getResources().getDisplayMetrics().density;
@@ -247,6 +272,13 @@ public class MainActivity extends Activity {
             }
             @JavascriptInterface public void requestIgnoreBatteryOptimization() {
                 runOnUiThread(() -> promptIgnoreBattery());
+            }
+            /** 锁屏全屏封面开关（默认开启）：播放期间锁屏显示全屏大封面页。 */
+            @JavascriptInterface public boolean lockScreenEnabled() {
+                return prefs().getBoolean("lockScreenCover", true);
+            }
+            @JavascriptInterface public void setLockScreenEnabled(boolean on) {
+                prefs().edit().putBoolean("lockScreenCover", on).apply();
             }
             /** v2.2 验收反馈②：真实系统深浅推给页面——部分 ROM/WebView 的 matchMedia 不随系统更新。 */
             @JavascriptInterface public boolean systemDark() {
@@ -419,6 +451,7 @@ public class MainActivity extends Activity {
                             runOnUiThread(() -> promptIgnoreBattery());
                         }
                         pushSystemTheme();
+                        if (!splashDismissed) web.postDelayed(MainActivity.this::dismissSplash, 120);
                     }
                 });
             }
@@ -505,8 +538,123 @@ public class MainActivity extends Activity {
         pushSystemTheme();  // uiMode 已加入 configChanges：系统深浅切换不重建 Activity，原地推给页面
     }
     @Override protected void onDestroy() {
+        stopSplashAnimation();
+        splashView = null;
+        splashBrand = null;
         if (web != null) web.destroy();
         activeWeb = null;
         super.onDestroy();
+    }
+
+    private int dp(float v) {
+        return Math.round(android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private android.widget.FrameLayout buildSplashOverlay() {
+        boolean dark = isSystemDark();
+        android.widget.FrameLayout overlay = new android.widget.FrameLayout(this);
+        overlay.setBackgroundColor(dark ? 0xFF111215 : 0xFFFFFFFF);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+
+        String assetPath = dark ? "static/splash-dark.gif" : "static/splash-light.gif";
+        android.widget.FrameLayout.LayoutParams gifLp = new android.widget.FrameLayout.LayoutParams(
+            dp(220), dp(220), android.view.Gravity.CENTER);
+        gifLp.bottomMargin = dp(48);
+
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            try {
+                android.graphics.ImageDecoder.Source src =
+                    android.graphics.ImageDecoder.createSource(getAssets(), assetPath);
+                android.graphics.drawable.Drawable d = android.graphics.ImageDecoder.decodeDrawable(src);
+                iv.setImageDrawable(d);
+                splashDrawable = d;
+                if (d instanceof android.graphics.drawable.AnimatedImageDrawable) {
+                    ((android.graphics.drawable.AnimatedImageDrawable) d).start();
+                }
+            } catch (Exception ignored) {}
+            overlay.addView(iv, gifLp);
+        } else {
+            GifMovieView mv = new GifMovieView(this, assetPath);
+            overlay.addView(mv, gifLp);
+        }
+
+        splashBrand = new android.widget.TextView(this);
+        splashBrand.setText("BiliMusic");
+        splashBrand.setTextColor(dark ? 0xFFFB7299 : 0xFFE84A7F);
+        splashBrand.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 21f);
+        splashBrand.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        splashBrand.setLetterSpacing(0.06f);
+        android.widget.FrameLayout.LayoutParams brandLp = new android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        brandLp.bottomMargin = dp(52);
+        overlay.addView(splashBrand, brandLp);
+        return overlay;
+    }
+
+    private void stopSplashAnimation() {
+        if (Build.VERSION.SDK_INT >= 28 && splashDrawable instanceof android.graphics.drawable.AnimatedImageDrawable) {
+            try { ((android.graphics.drawable.AnimatedImageDrawable) splashDrawable).stop(); } catch (Exception ignored) {}
+        }
+        splashDrawable = null;
+    }
+
+    private void dismissSplash() {
+        if (splashDismissed || splashView == null) return;
+        splashDismissed = true;
+        final android.widget.FrameLayout view = splashView;
+        view.animate()
+            .alpha(0f)
+            .scaleX(1.03f)
+            .scaleY(1.03f)
+            .setDuration(320)
+            .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator())
+            .withEndAction(() -> {
+                stopSplashAnimation();
+                if (rootView != null && view.getParent() == rootView) {
+                    rootView.removeView(view);
+                }
+                if (splashView == view) splashView = null;
+                splashBrand = null;
+            })
+            .start();
+    }
+
+    /** API 26-27 兼容 GIF 视图（Movie 解码，硬件层关闭以保帧绘制）。 */
+    @SuppressWarnings("deprecation")
+    private static final class GifMovieView extends View {
+        private android.graphics.Movie movie;
+        private long startMs;
+
+        GifMovieView(android.content.Context ctx, String assetPath) {
+            super(ctx);
+            setLayerType(LAYER_TYPE_SOFTWARE, null);
+            try (InputStream in = ctx.getAssets().open(assetPath)) {
+                movie = android.graphics.Movie.decodeStream(in);
+            } catch (Exception ignored) {}
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            if (movie == null || movie.width() <= 0 || movie.height() <= 0) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (startMs == 0) startMs = now;
+            int dur = movie.duration();
+            if (dur <= 0) dur = 2000;
+            movie.setTime((int) ((now - startMs) % dur));
+            float sx = (float) getWidth() / movie.width();
+            float sy = (float) getHeight() / movie.height();
+            float s = Math.min(sx, sy);
+            canvas.save();
+            canvas.translate((getWidth() - movie.width() * s) / 2f, (getHeight() - movie.height() * s) / 2f);
+            canvas.scale(s, s);
+            movie.draw(canvas, 0f, 0f);
+            canvas.restore();
+            postInvalidateOnAnimation();
+        }
     }
 }

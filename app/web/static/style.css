@@ -1325,22 +1325,21 @@ html[data-theme="light"] .ly-pill-surface{background:rgba(248,249,252,.98)}
 body:has(#lyrics-panel:not(.hidden)) #player-bar,
 body.ly-open #player-bar,
 body.ly-morphing #player-bar{opacity:0 !important;visibility:hidden !important;pointer-events:none !important;transition:none !important}
-#view-home,#view-detail,#view-account,#view-recommend,#view-up,#view-search,#view-library,#view-lib-playlists,#view-lib-albums,#view-stats{animation:viewIn .34s cubic-bezier(.3,.85,.3,1)}
+#view-home,#view-detail,#view-account,#view-up,#view-search,#view-library,#view-lib-playlists,#view-lib-albums,#view-stats{animation:viewIn .34s cubic-bezier(.3,.85,.3,1)}
 @keyframes viewIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){
   #q-drawer,#player-bar{transition:none !important}
   body.qside-enter #q-drawer .q-pills,body.qside-enter #q-drawer .q-sec,
   body.qside-enter #q-drawer .q-list li{animation:none !important}
   #up-panel,#lyrics-panel,
-  #view-home,#view-detail,#view-account,#view-recommend,#view-up,#view-library,#view-lib-playlists,#view-lib-albums,#view-stats{transition:none !important;animation:none !important}
+  #view-home,#view-detail,#view-account,#view-up,#view-library,#view-lib-playlists,#view-lib-albums,#view-stats{transition:none !important;animation:none !important}
   .ly-fade-in{animation:none !important}
 }
 
 /* ---------- 歌单详情 ---------- */
-#view-home,#view-detail,#view-account,#view-recommend,#view-up,#view-search,#view-search-browse,#view-library,#view-lib-playlists,#view-lib-albums,#view-devices,#view-stats{display:none}
+#view-home,#view-detail,#view-account,#view-up,#view-search,#view-search-browse,#view-library,#view-lib-playlists,#view-lib-albums,#view-devices,#view-stats{display:none}
 .app[data-view="home"] #view-home{display:block}
 .app[data-view="detail"] #view-detail{display:block}
-.app[data-view="recommend"] #view-recommend{display:block}
 .app[data-view="up"] #view-up{display:block}
 .app[data-view="search"] #view-search{display:block}
 .app[data-view="search-browse"] #view-search-browse{display:block}

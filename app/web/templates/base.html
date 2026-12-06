@@ -12,14 +12,14 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=317">
+  <link rel="stylesheet" href="/static/style.css?v=318">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=3" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=131" defer></script>
+  <script src="/static/app.js?v=132" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=146" defer></script>
+  <script src="/static/v3.js?v=147" defer></script>
   <script src="/static/session-sync.js?v=29" defer></script>
   <script src="/static/back-stack.js?v=10" defer></script>
 </head>
@@ -144,6 +144,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
       <span>防卡顿 · 加入电池白名单</span>
     </button>
+    <button type="button" class="ap-item hidden" id="acct-lockscreen" onclick="toggleLockScreenCover();" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span id="acct-lockscreen-label">锁屏全屏封面 · 开</span>
+    </button>
     <button type="button" class="ap-item" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); clearListenCache();" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>
       <span id="acct-cache-label" class="cache-label">听歌缓存</span>
@@ -163,7 +167,6 @@
     <!-- 主导航（Tauri 壳用 macOS Overlay 标题栏：系统画原生红绿灯，CSS 侧栏顶部让位） -->
     <nav class="side-nav" aria-label="主导航">
       <button class="side-item on" type="button" id="navHome" data-nav="home" onclick="navGo(this)" aria-current="page"><svg aria-hidden="true"><use href="#i-side-home"/></svg>首页</button>
-      <button class="side-item" type="button" data-nav="recommend" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-side-discover"/></svg>推荐</button>
       <button class="side-item" type="button" data-nav="up" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-user"/></svg>UP 主</button>
       <button class="side-item" type="button" data-nav="stats" onclick="navGo(this)"><svg aria-hidden="true"><use href="#i-history"/></svg>回顾</button>
     </nav>
