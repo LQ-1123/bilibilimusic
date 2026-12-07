@@ -101,6 +101,12 @@
       function () { var dp = $("dev-pick"); return !!dp && !dp.hidden; },
       function () { if (window.__closeDevPick) window.__closeDevPick(); },
       ["hidden"]);
+    if ($("m-avatar-pop")) {
+      reg("avatarpop", $("m-avatar-pop"),
+        function () { var ap = $("m-avatar-pop"); return !!ap && !ap.hidden && !ap.dataset.popClosing; },
+        function () { if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); },
+        ["hidden"]);
+    }
     reg("lyrics", $("lyrics-panel"),
       function () { return !$("lyrics-panel").classList.contains("hidden"); },
       function () { var c = $("btn-lyrics-close"); if (c) c.click(); });
