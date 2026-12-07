@@ -1,4 +1,27 @@
-﻿## BiliMusic v2.5.0: 多歌单同步 + 原生锁屏全屏封面 + 动态 GIF 开屏 + 纯净光球串流 / Multi-playlist sync, Lock Screen Cover, Animated Splash & Orb Streaming
+﻿## BiliMusic v2.6.0: 串流 UX 状态机重写 + 新图标 / Streaming state machine & new icon
+
+本次更新为 **v2.6.0（Android `versionCode 20`）**，聚焦跨端串流体验重构与全新品牌图标：
+
+- **串流 UX 状态机重写**：将 `streamEnabled`/`discovering` 两个布尔量合并为三态状态机（`idle → discovering → active`），手势即开关——长按播放条拖到设备球开启串流，下拉播放条回到本机并释放双端串流；移除设备浮层内的「回到本机」按钮，改为粉色动画下拉提示；串流推出后下拉手势立刻生效（不再等 SSE 回包）；修复接收端在未收到中间快照时收到 `released:true` 仍不停播的 bug。 / Streaming is now a three-state machine (`idle → discovering → active`); gesture-only open/close, removed in-panel button, fixed receiver not stopping on release.
+- **深浅色双套图标**：浅色模式使用浅色背景图标，深色模式切换为深色背景图标，浏览器标签页、Android 启动器、PWA manifest 全部跟随系统主题自动切换。 / Light and dark icon variants that follow the system theme across browser tabs, Android launcher, and PWA.
+- **产物**：`BiliMusic-2.6.0-android.apk`（`versionCode 20`）。
+
+---
+
+
+
+本次更新为 **v2.5.1（Android `versionCode 19`）**，聚焦独立本机播放、B 站同步与取流稳定性及日常操作细节优化：
+
+- **跨端串流改为长按播放条可选开启（并隔离电脑 VPN 影响）**：Android 默认使用独立本机页面与音视频流，不再将 WebView 页面切到局域网电脑端（电脑开启 TUN 模式 VPN 时手机仍可正常联网听歌）；跨端串流仅通过长按播放条开启，且远端处于暂停状态时本机点歌直接在当前设备播放。 / Cross-device LAN streaming is opt-in only via long-pressing the player bar, keeping phone playback isolated from PC TUN VPNs.
+- **修复 B 站收藏夹同步与 TUN Fake-IP 下播放失败**：修复 `add_song_to_playlist()` 对新建歌单关联行重复插入导致 `UNIQUE constraint failed` 进而同步/入库失败的问题；兼容 TUN 模式 VPN（`198.18.0.0/15` 等 Fake-IP 网段）对 B 站白名单域名的流媒体代理校验，并优先选择官方 UPOS CDN 节点以提升起播成功率。 / Fixed duplicate `PlaylistSong` insertion during Bilibili sync/import, allowed TUN Fake-IP resolution for allowlisted Bilibili domains, and prioritized official UPOS CDN mirrors over third-party PCDN.
+- **修复锁屏后退出与后台播放**：为播放期 `WebView` 增加可见性保活、将高频进度/状态同步改为进程内直调通知刷新避免触发 Android 后台启动限制、移除与 Chromium 冲突的原生音频焦点抢占、默认关闭易抢占任务栈的独立锁屏 Activity（保留系统锁屏媒体卡控制，仍可在设置开启），并在播放中按返回键切入后台而非退出应用。 / Fixed lock-screen playback termination with `BackgroundAudioWebView`, in-process notification updates, `moveTaskToBack` on Back while playing, and Chromium-compatible audio focus behavior.
+- **头像小窗随主界面滑动自动关闭**：点击头像弹出设置小窗后，在主界面上下滑动自动收起小窗，弹窗内部滚动与系统返回键均可正常处理。 / Dismisses `#m-avatar-pop` and `#user-pop` automatically when scrolling the main view while preserving internal popup scrolling.
+- **记忆上次播放数据与一键续播**：Android 内嵌后端固定本地端口以保持同源存储，配合后端按账号持久化的 `/api/playback/state`，完整记住曲库、专辑及推荐试听流曲目与进度；重启应用后直接还原播放栏，点一下播放键即可从上次位置续播。 / Persists and restores library, album, and trial/stream playback state across restarts (`BM_LOCAL_PORT=18123` + `/api/playback/state`) for one-tap resume.
+- **产物**：`BiliMusic-2.5.1-android.apk`（`versionCode 19`）。
+
+---
+
+## BiliMusic v2.5.0: 多歌单同步 + 原生锁屏全屏封面 + 动态 GIF 开屏 + 纯净光球串流 / Multi-playlist sync, Lock Screen Cover, Animated Splash & Orb Streaming
 
 本次为 **Android 端专属发布版（v2.5.0 / versionCode 18）**：涵盖多歌单 B 站双向同步、Android 原生锁屏全屏专辑封面、冷启动无缝循环 GIF 开屏动画、移动端搜索与专辑/详情视觉焕新、高灵敏度无卡片光球串流以及桌面端侧栏精简。
 
