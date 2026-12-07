@@ -441,13 +441,11 @@
       }
     }, true);
     var userPopOpenedAt = 0;
-    var userPopScrollReady = false;
     var setOpen = function (v) {
       host.classList.toggle("pop-open", v);
       btn.setAttribute("aria-expanded", String(v));
       if (v) {
         userPopOpenedAt = Date.now();
-        userPopScrollReady = false;
       }
     };
     window.__closeUserPop = function () { setOpen(false); };
@@ -462,8 +460,8 @@
     document.addEventListener("scroll", function (e) {
       if (!host.classList.contains("pop-open")) return;
       if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) return;
-      // 팝업 열린 직후 첫 scroll은 무시
-      if (!userPopScrollReady) { userPopScrollReady = true; return; }
+      // 安卓 fling 尾巴保护：打开后 550ms 内忽略外部 scroll
+      if (Date.now() - userPopOpenedAt < 550) return;
       setOpen(false);
     }, { capture: true, passive: true });
     // #41 退出登录：桌面侧栏弹层与手机账号页共用一份逻辑（带二次确认，避免误触清掉凭据）
@@ -488,14 +486,12 @@
     if (!pop) return;
     var activeBtn = null;
     var openedAt = 0;
-    var popScrollReady = false;  // 팝업 열린 후 첫 scroll 이벤트는 무시 (fling 잔여 scroll 방지)
     function closePop(instant) {
       PopSpring.close(pop, instant);
       document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
         t.setAttribute("aria-expanded", "false");
       });
       activeBtn = null;
-      popScrollReady = false;
     }
     window.__closeMobileAvatarPop = closePop;
     document.addEventListener("click", function (e) {
@@ -510,7 +506,6 @@
         pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
         pop.hidden = false;
         openedAt = Date.now();
-        popScrollReady = false;  // 팝업 열리면 플래그 리셋, 첫 scroll 무시 준비
         PopSpring.open(pop, r);
         document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
           t.setAttribute("aria-expanded", t === trigger ? "true" : "false");
@@ -523,12 +518,10 @@
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
     document.addEventListener("scroll", function (e) {
       if (pop.hidden || pop.dataset.popClosing) return;
-      if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) {
-        popScrollReady = true;  // 팝업 내부 scroll도 fling 가드 해제로 카운트
-        return;
-      }
-      // 팝업 열린 직후 첫 외부 scroll은 무시 (fling tail이 닫히는 것 방지)
-      if (!popScrollReady) { popScrollReady = true; return; }
+      if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) return;
+      // 安卓 fling 惯性滚动在手指抬起后仍会连发几十个 scroll 事件，
+      // 打开后 550ms 内的外部 scroll 全部视为 fling 尾巴，忽略
+      if (Date.now() - openedAt < 550) return;
       closePop();
     }, { capture: true, passive: true });
     window.addEventListener("resize", function () {
