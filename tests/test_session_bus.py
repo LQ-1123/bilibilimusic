@@ -239,3 +239,16 @@ def test_volume_command_forwarded_to_active_device():
     out = bus.command("m", "dev-iph1", "volume", {"volume": 20})
     assert out["accepted"] is True and out["targetDeviceId"] == "dev-mac1"
     assert out["command"]["type"] == "volume" and out["command"]["payload"] == {"volume": 20}
+
+
+def test_claim_with_release_clears_session_and_marks_devices_independent():
+    bus = _two_devices(SessionBus())
+    assert bus.start_transfer("m", "dev-mac1", "dev-iph1")["ok"] is True
+    claimed = bus.claim("m", "dev-iph1", position=18.5, release=True)
+    assert claimed["ok"] is True
+    assert claimed["released"] is True
+    assert claimed["session"] is None
+    assert bus.snapshot("m")["session"] is None
+    devices = {d["id"]: d for d in bus.devices("m")}
+    assert devices["dev-mac1"]["playing"] is False and devices["dev-mac1"]["active"] is False
+    assert devices["dev-iph1"]["playing"] is False and devices["dev-iph1"]["active"] is False

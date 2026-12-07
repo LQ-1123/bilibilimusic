@@ -272,3 +272,45 @@ def test_source_relay_rejects_whole_response_to_resume_request(monkeypatch):
             assert [p.read_bytes() for p in files] == [payload[:prefix_size]]
 
     _run(scenario())
+
+
+def test_relay_respects_finite_range_end_and_resets_stale_oversized_file():
+    big = bytes(range(256)) * 300  # 76800 bytes (> 64KB relay threshold)
+    key = cache.cache_key("BV1xx411c7mD", 111, "best")
+    stale_dir = settings.data_dir / "audio-cache"
+    stale_dir.mkdir(parents=True, exist_ok=True)
+    # Seed a stale unindexed partial file whose size equals total
+    (stale_dir / f"{key}.m4a").write_bytes(b"X" * len(big))
+
+    requested_ranges = []
+
+    class _RangeTrackingHTTP:
+        def __init__(self):
+            self.calls = 0
+
+        def build_request(self, method, url, headers=None):
+            return {"method": method, "url": url, "headers": headers or {}}
+
+        async def send(self, request, stream=False):
+            self.calls += 1
+            return _Resp(big[:1], status=206, total=len(big))
+
+        def stream(self, method, url, headers=None):
+            requested_ranges.append((headers or {}).get("Range"))
+            return _StreamCtx(_Resp(big, status=206, total=len(big)))
+
+    bili = _Bili(_RangeTrackingHTTP())
+
+    async def scenario():
+        resp = await stream_bvid("BV1xx411c7mD", _request(bili, "bytes=0-15"), cid=111, range_header="bytes=0-15")
+        body = await _drain(resp)
+        await asyncio.sleep(0.2)
+        return resp, body
+
+    resp, body = _run(scenario())
+    assert resp.status_code == 206
+    assert resp.headers["content-range"] == f"bytes 0-15/{len(big)}"
+    assert resp.headers["content-length"] == "16"
+    assert body == big[:16]
+    # Stale file >= total must be reset so relay fetches bytes=0-, never bytes=total-
+    assert requested_ranges == ["bytes=0-"]

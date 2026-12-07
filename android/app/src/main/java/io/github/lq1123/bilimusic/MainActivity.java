@@ -40,9 +40,14 @@ public class MainActivity extends Activity {
     private static WebView activeWeb;
     /** #25 反向分享：系统分享面板送来的文本，等页面就绪后再喂给前端。 */
     private String pendingShare;
-    /** #29 自动连接：扫描去重、看门狗、连续探测失败计数。 */
+    /** #29 跨端串流（仅会话信令走电脑端，WebView 页面与媒体流始终留在手机本机）：默认关闭，拖放到目标设备才开启，下拉回本机即关闭。 */
     private volatile boolean autoScanning;
+    private volatile boolean streamingActive;
+    private volatile boolean peerDiscoveryActive;
+    private volatile String peerUrl;
+    private volatile String peerName;
     private android.os.Handler watch;
+    private Runnable watchTask;
     private int watchMiss;
 
     private android.content.SharedPreferences prefs() {
@@ -81,11 +86,10 @@ public class MainActivity extends Activity {
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
                 Python py = Python.getInstance();
                 py.getModule("os").get("environ").callAttr("__setitem__", "BM_WEB_DIR", assets.getAbsolutePath());
+                py.getModule("os").get("environ").callAttr("__setitem__", "BM_LOCAL_PORT", "18123");
                 origin = py.getModule("app.embedded").callAttr("start", new File(getFilesDir(), "data").getAbsolutePath()).toString();
-                // #26：上次连过的电脑后端还活着就直接回连（无感接力）；死了回落手机内嵌，稍后由自动扫描兜底
+                // 页面与音视频流永远只加载手机本机内嵌后端，避免电脑 VPN/网络故障牵连手机本地播放
                 pageOrigin = origin;
-                String saved = prefs().getString("server", null);
-                if (saved != null && BackendDiscovery.alive(saved)) pageOrigin = saved;
                 boolean ready = false;
                 for (int i = 0; i < 120; i++) {
                     HttpURLConnection conn = null;
@@ -195,76 +199,84 @@ public class MainActivity extends Activity {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
                 });
             }
-            /** #29：自动发现并连接「同一账号」的电脑后端（页面启动/回前台时调用，不再要求用户点连接）。 */
-            @JavascriptInterface public void autoConnect(String mid) {
-                if (mid == null || mid.isEmpty() || autoScanning) return;
-                if (!prefs().getBoolean("autoConnect", true)) {
-                    pushAutoState(false, false, "", "自动连接已关闭");
+            /** 跨端串流开关与对端信令地址（默认关闭；长按播放条开启，仅传会话地址，不切换 WebView 页面）。 */
+            @JavascriptInterface public boolean lanStreamingEnabled() {
+                return streamingActive;
+            }
+            @JavascriptInterface public String streamPeerUrl() {
+                return peerUrl == null ? "" : peerUrl;
+            }
+            @JavascriptInterface public String streamPeerName() {
+                return peerName == null ? "" : peerName;
+            }
+            @JavascriptInterface public boolean isRemoteBackend() {
+                return false;
+            }
+            @JavascriptInterface public String remoteBackendName() {
+                return peerName == null ? "" : peerName;
+            }
+            @JavascriptInterface public void discoverPeer(String mid) {
+                peerDiscoveryActive = true;
+                final String currentPeer = peerUrl;
+                if (currentPeer != null && !currentPeer.isEmpty()) {
+                    new Thread(() -> {
+                        if (BackendDiscovery.alive(currentPeer)) {
+                            if (peerDiscoveryActive || streamingActive) {
+                                pushStreamPeer(currentPeer, peerName);
+                            }
+                            return;
+                        }
+                        if (!peerDiscoveryActive && !streamingActive) return;
+                        peerUrl = null;
+                        peerName = null;
+                        pushStreamPeer("", "");
+                        scanPeerAsync(mid);
+                    }, "peer-check").start();
                     return;
                 }
-                if (prefs().contains("server")) return;      // 已经连在电脑端上
-                autoScanning = true;
-                String want = BackendDiscovery.accountHash(mid);
-                new Thread(() -> {
-                    java.util.List<BackendDiscovery.Backend> found = BackendDiscovery.scan(want);
-                    autoScanning = false;
-                    if (found.isEmpty()) {
-                        pushAutoState(true, false, "", "没找到同一账号的电脑端");
-                        return;
-                    }
-                    BackendDiscovery.Backend best = found.get(0);
-                    for (BackendDiscovery.Backend b : found) { if (b.busy) { best = b; break; } }  // 有人在放的那台优先
-                    connectTo(best, true);
-                }, "backend-auto").start();
+                scanPeerAsync(mid);
             }
-            /** #29：浮层里的「关闭 / 开启自动连接」。 */
+            @JavascriptInterface public void stopStreaming() {
+                streamingActive = false;
+                peerDiscoveryActive = false;
+                peerUrl = null;
+                peerName = null;
+                watchMiss = 0;
+                pushStreamPeer("", "");
+                pushAutoState(false, false, "", "跨端串流已关闭");
+            }
+            @JavascriptInterface public void setLanStreamingEnabled(boolean on) {
+                if (!on) {
+                    stopStreaming();
+                } else {
+                    streamingActive = true;
+                    peerDiscoveryActive = true;
+                    pushAutoState(true, peerUrl != null, peerName, "正在查找同一账号的电脑端…");
+                }
+            }
+            /** #29：自动发现同账号电脑端（仅在用户开启串流态时工作，只连接会话而不切换 WebView）。 */
+            @JavascriptInterface public void autoConnect(String mid) {
+                if (!streamingActive) return;
+                discoverPeer(mid);
+            }
             @JavascriptInterface public void setAutoConnect(boolean on) {
-                prefs().edit().putBoolean("autoConnect", on).apply();
-                pushAutoState(on, prefs().contains("server"), "",
-                    on ? "正在自动查找同一账号的电脑端…" : "自动连接已关闭");
+                setLanStreamingEnabled(on);
             }
-            /** #26（沿用）：连接到指定的电脑后端（校验确为 BiliMusic 再切，防止填错地址白屏）。 */
-            @JavascriptInterface public void connectBackend(String url) {
-                if (url == null || !url.startsWith("http://")) { toast("地址无效"); return; }
-                new Thread(() -> {
-                    if (!BackendDiscovery.alive(url)) {
-                        runOnUiThread(() -> toast("那台电脑没有响应"));
-                        return;
-                    }
-                    prefs().edit().putString("server", url).apply();
-                    runOnUiThread(() -> {
-                        pageOrigin = url;
-                        if (web != null) web.loadUrl(url);
-                    });
-                }, "backend-connect").start();
-            }
-            /** #26：断开电脑后端，回到手机本机内嵌（手机自己的曲库/登录还在）。 */
+            /** 兼容接口：切回本机，仅关闭跨端会话信令。 */
             @JavascriptInterface public void useEmbeddedBackend() {
-                prefs().edit().remove("server").apply();
-                runOnUiThread(() -> {          // 桥跑在 JS 线程：loadUrl 必须回 UI 线程，否则静默失效
-                    pageOrigin = origin;
-                    if (web != null) web.loadUrl(origin);
-                });
+                stopStreaming();
             }
             @JavascriptInterface public void playbackStarted(String title, String artist, String coverUrl) {
-                Intent intent = new Intent(MainActivity.this, MediaPlaybackService.class)
-                    .putExtra("title", title).putExtra("artist", artist)
-                    .putExtra("cover", coverUrl == null ? "" : coverUrl).putExtra("paused", false);
-                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent); else startService(intent);
+                MediaPlaybackService.startOrUpdate(MainActivity.this, title, artist, coverUrl, false);
             }
             @JavascriptInterface public void playbackProgress(double position, double duration) {
-                Intent intent = new Intent(MainActivity.this, MediaPlaybackService.class)
-                    .setAction(MediaPlaybackService.ACTION_SYNC)
-                    .putExtra("position", (long) position).putExtra("duration", (long) duration);
-                startService(intent);
+                MediaPlaybackService.updateProgress((long) position, (long) duration);
             }
             @JavascriptInterface public void playbackPaused(boolean value) {
-                Intent intent = new Intent(MainActivity.this, MediaPlaybackService.class)
-                    .setAction(MediaPlaybackService.ACTION_SYNC).putExtra("paused", value);
-                startService(intent);
+                MediaPlaybackService.updatePaused(MainActivity.this, value);
             }
             @JavascriptInterface public void playbackStopped() {
-                stopService(new Intent(MainActivity.this, MediaPlaybackService.class));
+                MediaPlaybackService.stopPlayback(MainActivity.this);
             }
             /** #45 后续：电池白名单——国产 ROM 后台省电杀得狠，WakeLock 也架不住，白名单是最有效的一道。 */
             @JavascriptInterface public boolean batteryOptimized() {
@@ -273,9 +285,9 @@ public class MainActivity extends Activity {
             @JavascriptInterface public void requestIgnoreBatteryOptimization() {
                 runOnUiThread(() -> promptIgnoreBattery());
             }
-            /** 锁屏全屏封面开关（默认开启）：播放期间锁屏显示全屏大封面页。 */
+            /** 锁屏全屏封面开关（默认关闭：避免另起单实例锁屏页抢占主任务栈导致解锁后退出；需要时可手动开启）。 */
             @JavascriptInterface public boolean lockScreenEnabled() {
-                return prefs().getBoolean("lockScreenCover", true);
+                return prefs().getBoolean("lockScreenCover", false);
             }
             @JavascriptInterface public void setLockScreenEnabled(boolean on) {
                 prefs().edit().putBoolean("lockScreenCover", on).apply();
@@ -301,15 +313,36 @@ public class MainActivity extends Activity {
         };
     }
 
-    /** #29：切到电脑后端（自动发现/手动共用）。 */
-    private void connectTo(BackendDiscovery.Backend b, boolean auto) {
-        prefs().edit().putString("server", b.url).apply();
-        runOnUiThread(() -> {
-            pageOrigin = b.url;
-            if (web != null) web.loadUrl(b.url);
-            toast(auto ? "已自动连接到「" + b.name + "」" : "已连接到「" + b.name + "」");
-        });
-        pushAutoState(true, true, b.name, "已连接 " + b.name);
+    private void scanPeerAsync(String mid) {
+        if (mid == null || mid.isEmpty() || autoScanning) return;
+        autoScanning = true;
+        String want = BackendDiscovery.accountHash(mid);
+        new Thread(() -> {
+            java.util.List<BackendDiscovery.Backend> found = BackendDiscovery.scan(want);
+            autoScanning = false;
+            if (!peerDiscoveryActive && !streamingActive) return;
+            if (found.isEmpty()) {
+                pushAutoState(streamingActive, false, "", "没找到同一账号的电脑端");
+                return;
+            }
+            BackendDiscovery.Backend best = found.get(0);
+            for (BackendDiscovery.Backend b : found) { if (b.busy) { best = b; break; } }
+            peerUrl = best.url;
+            peerName = best.name == null ? "" : best.name;
+            watchMiss = 0;
+            pushStreamPeer(best.url, peerName);
+            pushAutoState(streamingActive, true, peerName, "已发现 " + peerName);
+        }, "backend-auto").start();
+    }
+
+    /** 把局域网会话端地址推给前端（仅连会话信令，不重载 WebView，本地播放零打断）。 */
+    private void pushStreamPeer(String url, String name) {
+        WebView view = web;
+        if (view == null) return;
+        String js = "window.__bmStreamPeer&&window.__bmStreamPeer({url:"
+            + org.json.JSONObject.quote(url == null ? "" : url)
+            + ",name:" + org.json.JSONObject.quote(name == null ? "" : name) + "})";
+        view.post(() -> view.evaluateJavascript(js, null));
     }
 
     /** #29：把自动连接状态推给页面（session-sync.js 的 __bmAutoState 接住并渲染进浮层）。 */
@@ -322,29 +355,31 @@ public class MainActivity extends Activity {
         view.post(() -> view.evaluateJavascript(js, null));
     }
 
-    /** #29：连着电脑端时每 12 秒探一次活，连续 3 次探不到就掉回手机本机（别把用户卡在打不开的页面）。 */
+    /** #29：串流态下每 12 秒探活对端，连续 3 次探不到则清除会话信令（本机页面与本地播放不受影响）。 */
     private void startServerWatch() {
         watch = new android.os.Handler(android.os.Looper.getMainLooper());
-        watch.postDelayed(new Runnable() {
+        watchTask = new Runnable() {
             @Override public void run() {
-                String saved = prefs().getString("server", null);
-                if (saved != null) {
+                final String target = (streamingActive || peerDiscoveryActive) ? peerUrl : null;
+                if (target != null && !target.isEmpty()) {
                     new Thread(() -> {
-                        boolean ok = BackendDiscovery.alive(saved);
+                        boolean ok = BackendDiscovery.alive(target);
                         runOnUiThread(() -> {
+                            if (!(streamingActive || peerDiscoveryActive) || !target.equals(peerUrl)) { watchMiss = 0; return; }
                             if (ok) { watchMiss = 0; return; }
                             if (++watchMiss < 3) return;
                             watchMiss = 0;
-                            prefs().edit().remove("server").apply();
-                            pageOrigin = origin;
-                            toast("电脑端已断开，已回到本机");
-                            if (web != null) web.loadUrl(origin);
+                            peerUrl = null;
+                            peerName = null;
+                            pushStreamPeer("", "");
+                            pushAutoState(streamingActive, false, "", "电脑端已断开");
                         });
                     }, "server-watch").start();
                 }
-                watch.postDelayed(this, 12000);
+                if (watch != null) watch.postDelayed(this, 12000);
             }
-        }, 12000);
+        };
+        watch.postDelayed(watchTask, 12000);
     }
 
     /** #25 反向分享：取出 ACTION_SEND 的文本（B 站分享文本把链接放在正文里）。 */
@@ -417,8 +452,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 播放期间息屏/切后台时保活 WebView 渲染与音频管线，不随窗口不可见而挂起。 */
+    private static final class BackgroundAudioWebView extends WebView {
+        BackgroundAudioWebView(android.content.Context ctx) {
+            super(ctx);
+        }
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            if ((visibility == View.GONE || visibility == View.INVISIBLE) && MediaPlaybackService.isPlayingNow()) {
+                super.onWindowVisibilityChanged(View.VISIBLE);
+                return;
+            }
+            super.onWindowVisibilityChanged(visibility);
+        }
+    }
+
     private void initWebView() {
-        web = new WebView(this);
+        web = new BackgroundAudioWebView(this);
         web.setBackgroundColor(isSystemDark() ? 0xFF111215 : 0xFFFFFFFF);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -526,11 +575,17 @@ public class MainActivity extends Activity {
     }
     private void doDefaultBack() {
         runOnUiThread(() -> {
-            if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+            if (web != null && web.canGoBack()) web.goBack();
+            else if (MediaPlaybackService.isPlayingNow()) moveTaskToBack(true);
+            else super.onBackPressed();
         });
     }
     @Override protected void onResume() {
         super.onResume();
+        if (web != null) {
+            web.onResume();
+            web.resumeTimers();
+        }
         pushSystemTheme();  // 后台期间错过的系统主题切换在这里补推
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
@@ -538,6 +593,11 @@ public class MainActivity extends Activity {
         pushSystemTheme();  // uiMode 已加入 configChanges：系统深浅切换不重建 Activity，原地推给页面
     }
     @Override protected void onDestroy() {
+        if (watch != null) {
+            watch.removeCallbacksAndMessages(null);
+            watch = null;
+        }
+        watchTask = null;
         stopSplashAnimation();
         splashView = null;
         splashBrand = null;

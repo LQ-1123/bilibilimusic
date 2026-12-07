@@ -183,3 +183,25 @@ def test_report_carries_volume_to_snapshot(monkeypatch):
         queue=[{"bvid": "BV1yN4y1H7XX", "cid": 1, "title": "A"}], volume=35,
     ), _req("mid-vol"))
     assert get_playback_session(_req("mid-vol"))["session"]["volume"] == 35
+
+
+def test_claimed_with_release_publishes_released_and_clears_session(monkeypatch):
+    from app.api.routes import TransferClaimed, TransferStart, session_claimed, session_transfer
+
+    bus = _two_devices(monkeypatch)
+    q = events.subscribe("mid-t")
+    try:
+        session_transfer(TransferStart(fromDeviceId="dev-mac1", toDeviceId="dev-iph1"), _req("mid-t"))
+        for _ in range(2):
+            asyncio.run(asyncio.wait_for(q.get(), timeout=1))
+        claimed = session_claimed(TransferClaimed(deviceId="dev-iph1", position=12.0, release=True), _req("mid-t"))
+        assert claimed["ok"] is True and claimed["released"] is True
+        assert claimed["session"] is None
+        name, data = asyncio.run(asyncio.wait_for(q.get(), timeout=1))
+        assert name == "sessionChanged"
+        assert data["released"] is True
+        assert data["session"] is None
+        assert data["claimedBy"] == "dev-iph1"
+        assert bus.snapshot("mid-t")["session"] is None
+    finally:
+        events.unsubscribe(q)

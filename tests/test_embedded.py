@@ -18,6 +18,23 @@ def test_socket_is_bound_to_loopback_and_owns_port():
         assert port > 0
 
 
+def test_loopback_socket_prefers_requested_port_and_falls_back_when_occupied():
+    with loopback_socket() as occupied:
+        busy_port = occupied.getsockname()[1]
+        with loopback_socket(busy_port) as fallback:
+            host, port = fallback.getsockname()
+            assert host == "127.0.0.1"
+            assert port > 0
+            assert port != busy_port
+
+    with loopback_socket() as probe:
+        free_port = probe.getsockname()[1]
+    with loopback_socket(free_port) as preferred:
+        host, port = preferred.getsockname()
+        assert host == "127.0.0.1"
+        assert port == free_port
+
+
 def test_parent_pipe_close_stops_backend(monkeypatch):
     from app import embedded
     stopped = []

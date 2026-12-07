@@ -13,6 +13,12 @@ from urllib.parse import urlsplit
 
 ALLOWED_SCHEMES = ("http", "https")
 
+_TUN_FAKE_IP_NETS = (
+    ipaddress.ip_network("198.18.0.0/15"),        # RFC 2544: Clash/Mihomo/Sing-box/Surge/v2ray TUN Fake-IP
+    ipaddress.ip_network("fc00::/18"),            # Sing-box/Clash IPv6 Fake-IP
+    ipaddress.ip_network("fdfe:dcba:9876::/64"),  # Mihomo/Clash default IPv6 Fake-IP
+)
+
 # B 站生态域名后缀白名单（registrable domain）
 BILIBILI_SUFFIXES = (
     "b23.tv",          # 分享短链
@@ -28,11 +34,13 @@ class UnsafeUrlError(ValueError):
     """URL 未通过安全校验（协议 / 内网地址 / 白名单）。"""
 
 
-def _check_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+def _check_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address, *, allow_tun_fake_ip: bool = False) -> None:
     # IPv4-mapped IPv6（如 ::ffff:10.0.0.1）按映射的 IPv4 判断
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
-        _check_ip(mapped)
+        _check_ip(mapped, allow_tun_fake_ip=allow_tun_fake_ip)
+        return
+    if allow_tun_fake_ip and any(ip in net for net in _TUN_FAKE_IP_NETS):
         return
     if (
         ip.is_private
@@ -73,13 +81,16 @@ def validate_url(url: str, *, suffix_allowlist: tuple[str, ...] = ()) -> str:
     ):
         raise UnsafeUrlError(f"域名不在白名单内：{host}")
 
+    is_ip_literal = True
     try:
         ips: tuple[str, ...] = (str(ipaddress.ip_address(host)),)
     except ValueError:
+        is_ip_literal = False
         ips = _resolve_ips(host)  # 域名：解析后逐个 IP 复核，防内网指向
 
+    allow_tun_fake_ip = bool(suffix_allowlist) and not is_ip_literal
     for raw in ips:
-        _check_ip(ipaddress.ip_address(raw))
+        _check_ip(ipaddress.ip_address(raw), allow_tun_fake_ip=allow_tun_fake_ip)
     return url
 
 

@@ -7,9 +7,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import platform
 import re
+import threading
 import urllib.parse
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,7 +36,7 @@ from app.core.cookies import CookieStore
 from app.core.share_links import album_share_url
 from app.core.url_guard import UnsafeUrlError, validate_bilibili_url
 from app.db.models import Album, ImportTask, LoudnessRow, PlayLog, Song
-from app.db.session import new_session
+from app.db.session import account_playback_state_path, new_session
 from app.services import library, playlists, radio, recs, stats
 from app.services.importer import ImportService, part_display_title
 from app.services.session_bus import bus as session_bus
@@ -757,6 +760,7 @@ class TransferPosition(BaseModel):
 class TransferClaimed(BaseModel):
     deviceId: str = _DEVICE_ID
     position: float | None = Field(default=None, ge=0)
+    release: bool = False
 
 
 @router.post("/session/command", status_code=202)
@@ -816,9 +820,9 @@ def session_position(body: TransferPosition, request: Request) -> dict:
 
 @router.post("/session/claimed")
 def session_claimed(body: TransferClaimed, request: Request) -> dict:
-    """接收端 canplay 就绪 → 正式接管（规则②：到这一步发送端才淡出）。"""
+    """接收端 canplay 就绪 → 正式接管（规则②：到这一步发送端才淡出）；release=True 时同步释放跨端串流。"""
     mid = request.state.mid
-    result = session_bus.claim(mid, body.deviceId, body.position)
+    result = session_bus.claim(mid, body.deviceId, body.position, release=body.release)
     if not result.get("ok"):
         raise HTTPException(status_code=409, detail="没有进行中的移交")
     light = session_bus.summary(mid)
@@ -826,8 +830,126 @@ def session_claimed(body: TransferClaimed, request: Request) -> dict:
         "session": light["session"], "devices": light["devices"],
         "transfer": light["transfer"], "queueChanged": False,
         "claimedBy": body.deviceId, "fromDeviceId": result["fromDeviceId"],
+        "released": bool(result.get("released")),
     })
     return result
+
+
+class PlaybackStatePayload(BaseModel):
+    version: int = 2
+    mode: str = Field(default="library", max_length=16)
+    updatedAt: int = Field(default=0, ge=0)
+    position: float = Field(default=0.0, ge=0)
+    duration: float = Field(default=0.0, ge=0)
+    songId: int = 0
+    albumId: str | None = Field(default=None, max_length=64)
+    song: dict | None = None
+    queue: list[dict] = Field(default_factory=list)
+    queueIndex: int = Field(default=0, ge=0)
+    queueIds: list[int] = Field(default_factory=list)
+    searchRadio: bool = False
+
+
+def _clean_playback_song(raw: dict | None) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    bvid = str(raw.get("bvid") or "")[:20]
+    if not bvid:
+        return None
+    try:
+        song_id = int(raw.get("id") or raw.get("songId") or 0)
+    except (TypeError, ValueError):
+        song_id = 0
+    try:
+        cid = max(0, int(raw.get("cid") or 0))
+    except (TypeError, ValueError):
+        cid = 0
+    try:
+        duration = max(0, int(round(float(raw.get("duration") or 0))))
+    except (TypeError, ValueError):
+        duration = 0
+    cover = str(raw.get("coverUrl") or raw.get("cover") or "")[:400]
+    audio_url = str(raw.get("audioUrl") or "")[:300]
+    out = {
+        "id": song_id,
+        "songId": song_id,
+        "bvid": bvid,
+        "cid": cid,
+        "title": str(raw.get("title") or "")[:200],
+        "artist": str(raw.get("artist") or "")[:120],
+        "coverUrl": cover,
+        "cover": cover,
+        "duration": duration,
+        "audioUrl": audio_url or (f"/api/stream/{bvid}" + (f"?cid={cid}" if cid else "")),
+        "qualityLabel": str(raw.get("qualityLabel") or "在线")[:32],
+    }
+    if raw.get("albumId") is not None:
+        out["albumId"] = str(raw.get("albumId"))[:64]
+    if raw.get("radio"):
+        out["radio"] = True
+    return out
+
+
+@router.get("/playback/state")
+def get_playback_state(request: Request) -> dict:
+    """读取上次保存的播放进度与队列，供打开应用时一键继续播放。"""
+    path = account_playback_state_path(request.state.mid)
+    if not path.exists():
+        return {"state": None}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {"state": data if isinstance(data, dict) else None}
+    except (OSError, ValueError):
+        return {"state": None}
+
+
+_PLAYBACK_STATE_LOCK = threading.Lock()
+
+
+@router.put("/playback/state")
+def save_playback_state(body: PlaybackStatePayload, request: Request) -> dict:
+    """持久化当前播放状态（曲目、进度、队列），切歌/暂停/退出时保存。"""
+    raw = body.model_dump() if hasattr(body, "model_dump") else body.dict()
+    mode = raw.get("mode") if raw.get("mode") in ("library", "album", "trial") else "library"
+    clean_queue = []
+    for item in (raw.get("queue") or [])[:200]:
+        cleaned = _clean_playback_song(item)
+        if cleaned:
+            clean_queue.append(cleaned)
+    clean_ids = []
+    for x in (raw.get("queueIds") or [])[:2000]:
+        try:
+            clean_ids.append(int(x))
+        except (TypeError, ValueError):
+            continue
+    data = {
+        "version": 2,
+        "mode": mode,
+        "updatedAt": max(0, int(raw.get("updatedAt") or 0)),
+        "position": max(0.0, float(raw.get("position") or 0.0)),
+        "duration": max(0.0, float(raw.get("duration") or 0.0)),
+        "songId": int(raw.get("songId") or 0),
+        "albumId": str(raw["albumId"])[:64] if raw.get("albumId") is not None else None,
+        "song": _clean_playback_song(raw.get("song")),
+        "queue": clean_queue,
+        "queueIndex": max(0, int(raw.get("queueIndex") or 0)),
+        "queueIds": clean_ids,
+        "searchRadio": bool(raw.get("searchRadio")),
+    }
+    path = account_playback_state_path(request.state.mid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.stem}.{uuid.uuid4().hex}.tmp")
+    with _PLAYBACK_STATE_LOCK:
+        try:
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+    return {"ok": True}
 
 
 # ---- B 站搜索 ----
@@ -1125,9 +1247,10 @@ async def stream_bvid(
 
         writer, _task = cache.start_relay(key, total, relay_fetch)
         if writer is not None:
-            start = _range_start(range_header, total)
-            if start is not None:
-                response = _relay_response(writer, start, total, range_header)
+            bounds = _range_bounds(range_header, total)
+            if bounds is not None:
+                start, end = bounds
+                response = _relay_response(writer, start, total, range_header, end=end)
                 response.headers.update(response_headers)
                 return response
             # Range 头解析不了（异常客户端）：落回旧代理，不影响播放
@@ -1246,6 +1369,25 @@ def _range_start(range_header: str | None, total: int) -> int | None:
     return max(0, total - int(m.group(2)))  # bytes=-N：末尾 N 字节
 
 
+def _range_bounds(range_header: str | None, total: int) -> tuple[int, int] | None:
+    """解析客户端 Range 起止字节 [start, end]（闭区间）；无 Range 返回整文件。"""
+    if not range_header or not range_header.strip():
+        return (0, total - 1)
+    m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
+    if not m or (not m.group(1) and not m.group(2)):
+        return None
+    if m.group(1):
+        s = min(int(m.group(1)), total - 1)
+        e = min(int(m.group(2)), total - 1) if m.group(2) else total - 1
+        if e < s:
+            return None
+        return (s, e)
+    n = int(m.group(2))
+    if n <= 0:
+        return None
+    return (max(0, total - n), total - 1)
+
+
 def _read_at(path: Path, offset: int, length: int) -> bytes:
     try:
         with open(path, "rb") as fh:
@@ -1255,17 +1397,25 @@ def _read_at(path: Path, offset: int, length: int) -> bytes:
         return b""
 
 
-def _relay_response(writer, start: int, total: int, range_header: str | None):
+def _relay_response(
+    writer,
+    start: int,
+    total: int,
+    range_header: str | None,
+    end: int | None = None,
+):
     """本地中继响应：客户端按 Range 读「正在增长的缓存文件」。
 
     预取落后于播放位置时空转等待（12s 预算），耗尽即断流——浏览器会以新
     Range 重进（届时预取多半已续上），仍失败则由旧代理路径接管。
     """
+    last = total - 1 if end is None else min(end, total - 1)
+    limit = last + 1
     headers = {"accept-ranges": "bytes"}
     if range_header:
         status = 206
-        headers["content-range"] = f"bytes {start}-{total - 1}/{total}"
-        headers["content-length"] = str(total - start)
+        headers["content-range"] = f"bytes {start}-{last}/{total}"
+        headers["content-length"] = str(limit - start)
     else:
         status = 200
         headers["content-length"] = str(total)
@@ -1273,7 +1423,7 @@ def _relay_response(writer, start: int, total: int, range_header: str | None):
     async def gen():
         offset = start
         budget = 12.0
-        while offset < total:
+        while offset < limit:
             if writer.done:
                 pos = writer.pos
                 if offset >= pos:
@@ -1286,7 +1436,7 @@ def _relay_response(writer, start: int, total: int, range_header: str | None):
                     log.info("relay %s 预取持续滞后，断流让客户端自愈重进", writer.key)
                     break
                 continue
-            chunk = _read_at(writer.path, offset, min(256 * 1024, pos - offset))
+            chunk = _read_at(writer.path, offset, min(256 * 1024, pos - offset, limit - offset))
             if not chunk:
                 break
             yield chunk

@@ -374,8 +374,8 @@ class SessionBus:
         pending.live = True
         return {"ok": True, "transfer": pending.out(now)}
 
-    def claim(self, mid: str, device_id: str, position: float | None = None) -> dict:
-        """接收端 canplay 就绪 → 正式接管（规则②：到这一步发送端才淡出）。"""
+    def claim(self, mid: str, device_id: str, position: float | None = None, release: bool = False) -> dict:
+        """接收端 canplay 就绪 → 正式接管（规则②：到这一步发送端才淡出）；release=True 时同步释放跨端串流会话。"""
         now = time.time()
         pending = self._transfers.get(mid)
         if pending is None or pending.to_id != device_id:
@@ -383,22 +383,32 @@ class SessionBus:
         session = self._sessions.get(mid)
         if session is None:
             return {"ok": False, "reason": "no-session"}
+        devices = self._devices.get(mid, {})
+        prev = devices.get(pending.from_id)
+        if prev is not None:
+            prev.playing = False        # 发送端已让出
+        dev = devices.get(device_id)
+        self._transfers.pop(mid, None)
+        if release:
+            if dev is not None:
+                dev.playing = False
+            self._sessions.pop(mid, None)
+            return {
+                "ok": True,
+                "session": None,
+                "released": True,
+                "fromDeviceId": pending.from_id,
+            }
         session.active_device_id = device_id
         session.position = max(0.0, float(position if position is not None else pending.position))
         session.reported_at = now
         session.playing = True
         session.revision += 1
         session.takeover_at = now
-        devices = self._devices.get(mid, {})
-        prev = devices.get(pending.from_id)
-        if prev is not None:
-            prev.playing = False        # 发送端已让出
-        dev = devices.get(device_id)
         if dev is not None:
             dev.playing = True          # 接收端接管成功：设备级状态同步（抢占提示要用）
-        self._transfers.pop(mid, None)
         return {"ok": True, "session": session.out(now, dev.name if dev else ""),
-                "fromDeviceId": pending.from_id}
+                "released": False, "fromDeviceId": pending.from_id}
 
 
 bus = SessionBus()  # 进程内单例（与 SyncState/ExportState 同一套路）

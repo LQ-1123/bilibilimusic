@@ -66,3 +66,23 @@ def test_allowlist_boundary():
     # notbilibili.com 不应命中 bilibili.com 后缀
     with pytest.raises(UnsafeUrlError):
         validate_url("https://notbilibili.com/x", suffix_allowlist=BILIBILI_SUFFIXES)
+
+
+def test_tun_fake_ip_allowed_only_for_allowlisted_domains(monkeypatch):
+    for fake_ip in ("198.18.0.68", "fc00::1", "fdfe:dcba:9876::1"):
+        monkeypatch.setattr(url_guard, "_resolve_ips", lambda _host, ip=fake_ip: (ip,))
+        assert validate_bilibili_url("https://upos-sz-mirrorcos.bilivideo.com/a.m4s")
+        with pytest.raises(UnsafeUrlError):
+            validate_url("https://example.com/a")
+
+    with pytest.raises(UnsafeUrlError):
+        validate_url("https://198.18.0.68/a.m4s")
+    with pytest.raises(UnsafeUrlError):
+        validate_bilibili_url("https://198.18.0.68/a.m4s")
+
+    monkeypatch.setattr(url_guard, "_resolve_ips", lambda _host: ("192.168.1.1",))
+    with pytest.raises(UnsafeUrlError):
+        validate_bilibili_url("https://upos-sz-mirrorcos.bilivideo.com/a.m4s")
+    monkeypatch.setattr(url_guard, "_resolve_ips", lambda _host: ("127.0.0.1",))
+    with pytest.raises(UnsafeUrlError):
+        validate_bilibili_url("https://upos-sz-mirrorcos.bilivideo.com/a.m4s")

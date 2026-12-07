@@ -18,8 +18,17 @@ def configure_data_dir(directory: str) -> Path:
     return path
 
 
-def loopback_socket():
+def loopback_socket(port: int = 0) -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if port > 0:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", port))
+            sock.listen(128)
+            return sock
+        except OSError:
+            sock.close()
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
     sock.listen(128)
     return sock
@@ -59,7 +68,8 @@ def _start(directory: str, lan: bool = False) -> str:
     import uvicorn
     from app.main import app
 
-    sock = lan_socket() if lan else loopback_socket()
+    preferred_port = int(os.getenv("BM_LOCAL_PORT", "0") or 0)
+    sock = lan_socket() if lan else loopback_socket(preferred_port)
     # 对本机 Web/桌面壳永远宣告 127.0.0.1 形式（0.0.0.0 绑定同样接受 loopback 连接；
     # desktop 壳的 policy.rs 也只认 127.0.0.1 宣告）
     _url = f"http://127.0.0.1:{sock.getsockname()[1]}"

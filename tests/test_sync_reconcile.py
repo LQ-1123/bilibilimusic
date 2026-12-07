@@ -295,3 +295,59 @@ async def test_reconcile_removing_from_one_folder_keeps_song_in_other(db_env):
     assert library.get_song(song_id) is not None
     assert [s.id for s in library.list_songs(playlist_id=default.id)] == [song_id]
     assert library.list_songs(playlist_id=cantonese.id) == []
+
+
+async def test_reconcile_with_real_importer_pulls_into_playlists_without_duplicate_link(db_env):
+    """使用真实 ImportService 从默认夹与命名夹拉取新歌时，不因 PlaylistSong 唯一约束崩溃。"""
+    import asyncio
+    from app.bili.client import VideoInfo, VideoPage
+    from app.services.importer import ImportService
+
+    files = db_env
+
+    class PullBili(StubBili):
+        http = None
+
+        async def get_video_info(self, ref):
+            aid = 1001 if ref.bvid == "BV1default11" else 1002
+            return VideoInfo(
+                bvid=ref.bvid,
+                avid=aid,
+                cid=aid * 10,
+                title=f"Title {ref.bvid}",
+                artist="UP",
+                duration=180,
+                cover_url="https://i0.hdslb.com/bfs/test.jpg",
+                page=1,
+                pages=[VideoPage(cid=aid * 10, part="P1", duration=180)],
+            )
+
+    bili = PullBili(
+        folders=[(1, "bilimusic"), (8, "bilimusic-摇滚")],
+        contents={
+            1: [{"bvid": "BV1default11", "aid": 1001}],
+            8: [{"bvid": "BV1rock22222", "aid": 1002}],
+        },
+    )
+    importer = ImportService(bili, files)
+    syncer = _reconcile(files, bili, importer)
+
+    state = SyncState(id="test-real-import")
+    await syncer._reconcile(state)
+    for _ in range(50):
+        if not importer.has_active():
+            break
+        await asyncio.sleep(0.05)
+
+    tasks = ImportService.recent_tasks(10)
+    assert len(tasks) == 2
+    assert all(t.status == "ready" for t in tasks), [(t.source_url, t.status, t.error) for t in tasks]
+
+    default = playlists.get_default()
+    rock = next(p for p in playlists.list_playlists() if p.name == "摇滚")
+    def_songs = library.list_songs(playlist_id=default.id)
+    rock_songs = library.list_songs(playlist_id=rock.id)
+    assert [s.bvid for s in def_songs] == ["BV1default11"]
+    assert [s.bvid for s in rock_songs] == ["BV1rock22222"]
+    assert library.song_fav_folders(def_songs[0].id) == [1]
+    assert library.song_fav_folders(rock_songs[0].id) == [8]

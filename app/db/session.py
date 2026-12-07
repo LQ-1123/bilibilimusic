@@ -42,6 +42,13 @@ def account_cookie_path(mid: str) -> Path:
     return accounts_dir() / str(mid) / "cookies.json"
 
 
+def account_playback_state_path(mid: str | None) -> Path:
+    """上次播放状态持久文件（按账号隔离，跨重启保留）。"""
+    if mid:
+        return accounts_dir() / str(mid) / "playback_state.json"
+    return settings.data_dir / "playback_state.json"
+
+
 def active_mid_file() -> Path:
     return settings.data_dir / "active_mid"
 

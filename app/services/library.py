@@ -163,7 +163,7 @@ def add_song_to_playlist(song_id: int, playlist_id: int, fav_folder_id: int = 0)
                 session.add(existing)
                 session.commit()
             return False
-        if song.playlist_id and song.id is not None:
+        if song.playlist_id and song.playlist_id != playlist_id and song.id is not None:
             _upsert_playlist_link(session, song.id, song.playlist_id, song.fav_folder_id)
         session.add(
             PlaylistSong(

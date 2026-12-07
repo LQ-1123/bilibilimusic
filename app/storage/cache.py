@@ -285,6 +285,12 @@ def start_relay(key: str, total: int | None, task_factory):
     if sum(1 for e in _RELAYS.values() if e["writer"].active) >= MAX_ACTIVE_RELAYS:
         return None, None
     writer = RelayWriter(key)
+    if total is not None and writer.pos >= total:
+        try:
+            writer.path.unlink()
+        except OSError:
+            pass
+        writer.pos = 0
     writer.total = total
     task = asyncio.create_task(task_factory(writer, writer.pos))
     ent = {"writer": writer, "task": task}

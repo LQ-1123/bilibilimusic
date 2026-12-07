@@ -119,3 +119,28 @@ def test_stream_forwards_range_header():
     bili.http.build_request = spy
     _run(stream_bvid("BV1xx411c7mD", _request(bili), cid=111, range_header="bytes=100-"))
     assert seen.get("Range") == "bytes=100-"
+
+
+def test_candidate_urls_prefers_official_upos_over_mcdn_and_pcdn():
+    from app.bili.client import BiliClient
+    from app.core.cookies import CookieStore
+
+    client = BiliClient(CookieStore())
+    stream = AudioStream(
+        quality_id=30280,
+        base_url="https://xy123x45x67x89xy.mcdn.bilivideo.cn:8082/a.m4s",
+        backup_urls=[
+            "https://edge1.edge.mountaintoys.cn:4483/b.m4s",
+            "https://upos-sz-mirrorcos.bilivideo.com/c.m4s",
+            "https://upos-sz-mirrorali.bilivideo.com/d.m4s",
+            "https://upos-sz-mirrorcos.bilivideo.com/c.m4s",
+        ],
+        bandwidth=192000,
+    )
+    ordered = client.candidate_urls(stream)
+    assert ordered == [
+        "https://upos-sz-mirrorcos.bilivideo.com/c.m4s",
+        "https://upos-sz-mirrorali.bilivideo.com/d.m4s",
+        "https://xy123x45x67x89xy.mcdn.bilivideo.cn:8082/a.m4s",
+        "https://edge1.edge.mountaintoys.cn:4483/b.m4s",
+    ]

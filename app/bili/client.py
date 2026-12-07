@@ -618,7 +618,29 @@ class BiliClient:
     # ---- 音频/封面下载 ----
 
     def candidate_urls(self, stream: AudioStream) -> list[str]:
-        return [stream.base_url, *stream.backup_urls]
+        unique_urls: list[str] = []
+        seen: set[str] = set()
+        for url in (stream.base_url, *stream.backup_urls):
+            if url and url not in seen:
+                seen.add(url)
+                unique_urls.append(url)
+
+        def _priority(url: str) -> int:
+            host = (urlsplit(url).hostname or "").lower()
+            if host == "mcdn.bilivideo.cn" or host.endswith(".mcdn.bilivideo.cn"):
+                return 1
+            if (
+                host == "bilivideo.com"
+                or host.endswith(".bilivideo.com")
+                or host == "akamaized.net"
+                or host.endswith(".akamaized.net")
+                or host == "bilivideo.cn"
+                or host.endswith(".bilivideo.cn")
+            ):
+                return 0
+            return 2
+
+        return sorted(unique_urls, key=_priority)
 
     async def iter_download(self, url: str, chunk_size: int = 1 << 16):
         """按流迭代下载内容；动态 URL 先过白名单。"""
