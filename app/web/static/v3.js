@@ -453,6 +453,11 @@
     document.addEventListener("click", function (e) {
       if (!e.target.closest(".user-pop")) setOpen(false);
     });
+    document.addEventListener("scroll", function (e) {
+      if (!host.classList.contains("pop-open")) return;
+      if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) return;
+      setOpen(false);
+    }, { capture: true, passive: true });
     // #41 退出登录：桌面侧栏弹层与手机账号页共用一份逻辑（带二次确认，避免误触清掉凭据）
     window.logoutNow = function () {
       var ask = window.__confirmModal
@@ -474,6 +479,7 @@
     var pop = $("m-avatar-pop");
     if (!pop) return;
     var activeBtn = null;
+    var openedAt = 0;  // 防止打开当拍的点击（触摸漂移/幽灵点击）立刻关掉弹层
     function closePop(instant) {
       PopSpring.close(pop, instant);
       document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
@@ -486,13 +492,14 @@
       var trigger = e.target.closest && e.target.closest(".m-avatar-trigger");
       if (trigger) {
         e.stopPropagation();
-        if (!pop.hidden && !pop.dataset.popClosing && activeBtn === trigger) { closePop(); return; }
+        if (!pop.hidden && !pop.dataset.popClosing && activeBtn === trigger && Date.now() - openedAt > 350) { closePop(); return; }
         paintThemeUI();
         if (window.__refreshCacheRow) window.__refreshCacheRow();
         var r = trigger.getBoundingClientRect();
         pop.style.top = Math.round(r.bottom + 8) + "px";
         pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
         pop.hidden = false;
+        openedAt = Date.now();
         PopSpring.open(pop, r);
         document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
           t.setAttribute("aria-expanded", t === trigger ? "true" : "false");
@@ -500,9 +507,17 @@
         activeBtn = trigger;
         return;
       }
-      if (!pop.hidden && !pop.dataset.popClosing && !pop.contains(e.target)) closePop();
+      if (!pop.hidden && !pop.dataset.popClosing && !pop.contains(e.target) && Date.now() - openedAt > 350) closePop();
     });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
+    document.addEventListener("scroll", function (e) {
+      if (pop.hidden || pop.dataset.popClosing) return;
+      if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) return;
+      closePop();
+    }, { capture: true, passive: true });
+    window.addEventListener("resize", function () {
+      if (!pop.hidden && !pop.dataset.popClosing) closePop(true);
+    });
     window.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && !pop.hidden && !pop.dataset.popClosing) closePop();
     });
@@ -3212,7 +3227,7 @@
 
     // ··· 详情菜单：加入歌单 / 查看 UP 主 / 复制链接(分享歌曲) / 在 B 站打开
     // 歌词视图顶栏的 ··· 与播放页歌名右侧的 ··· 共用这一份逻辑
-    var lastMoreAnchor = null, songMenuCloseTimer = 0;
+    var lastMoreAnchor = null, songMenuCloseTimer = 0, songMenuOpenedAt = 0;
     function syncMoreExpanded(activeAnchor) {
       ["ly-more", "ly-more-big"].forEach(function (id) {
         var b = $(id);
@@ -3277,6 +3292,7 @@
       ];
       sm.innerHTML = items.join("");
       sm.hidden = false;
+      songMenuOpenedAt = Date.now();
       lastMoreAnchor = anchor;
       syncMoreExpanded(anchor);
       var r = anchor.getBoundingClientRect();
@@ -3339,7 +3355,7 @@
     });
     document.addEventListener("click", function (e) {
       var sm = $("song-menu");
-      if (sm && !sm.hidden && !sm.dataset.popClosing && !e.target.closest("#song-menu") && !e.target.closest("#ly-more") && !e.target.closest("#ly-more-big")) closeSongMenu();
+      if (sm && !sm.hidden && !sm.dataset.popClosing && !e.target.closest("#song-menu") && !e.target.closest("#ly-more") && !e.target.closest("#ly-more-big") && Date.now() - songMenuOpenedAt > 350) closeSongMenu();
     });
   })();
 
@@ -3627,6 +3643,7 @@
   (function () {
     var menu = $("pl-menu");
     if (!menu) return;
+    var plMenuOpenedAt = 0;
     function hide(instant) { PopSpring.close(menu, instant); }
     window.__hidePlMenu = hide;
     function collectPlaylists() {
@@ -3658,6 +3675,7 @@
       else { var sm = $("song-menu"); if (sm) sm.hidden = true; }
       menu.innerHTML = renderPlMenu(mode);
       menu.hidden = false;
+      plMenuOpenedAt = Date.now();
       var mw = menu.offsetWidth, mh = menu.offsetHeight;
       var left = Math.max(8, Math.min(window.innerWidth - mw - 8, rect.right - mw));
       var top = rect.bottom + 6;
@@ -3683,6 +3701,7 @@
         var anchor = recBtn || songBtn;
         var r = anchor.getBoundingClientRect();
         menu.hidden = false;
+        plMenuOpenedAt = Date.now();
         var mw = menu.offsetWidth, mh = menu.offsetHeight;
         var left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
         var top = r.bottom + 6;
@@ -3743,7 +3762,7 @@
         if (window.createPlaylist) createPlaylist();
         return;
       }
-      if (!e.target.closest("#pl-menu")) hide();
+      if (!e.target.closest("#pl-menu") && Date.now() - plMenuOpenedAt > 350) hide();
     });
   })();
   // ---------- 移动端 Tab / 搜索圆钮 ----------
