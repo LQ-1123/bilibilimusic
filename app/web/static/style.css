@@ -779,6 +779,11 @@ body.trial #seek,body.trial .p-time{visibility:hidden}
 .dp-status button{flex:none;height:26px;padding:0 12px;border-radius:999px;font-size:11.5px;font-weight:600;
   color:var(--pink);background:none;border:1px solid var(--stroke);cursor:pointer;font-family:inherit;transition:.15s}
 .dp-status button:hover{color:#fff;background:var(--pink);border-color:var(--pink)}
+/* 下拉回本机提示（串流态的关闭说明：手势即开关，不放按钮） */
+.dp-pull-hint{display:flex;align-items:center;justify-content:center;gap:7px;padding:3px 8px 7px;font-size:11.5px;color:var(--txt3);line-height:1.5}
+.dp-pull-hint .dp-pull-arrow{flex:none;color:var(--pink);font-size:13px;animation:dp-pull-bounce 1.6s ease-in-out infinite}
+@keyframes dp-pull-bounce{0%,100%{transform:translateY(-1px);opacity:.9}50%{transform:translateY(2px);opacity:.55}}
+@media (prefers-reduced-motion: reduce){.dp-pull-hint .dp-pull-arrow{animation:none}}
 
 /* #29 播放条拖拽串流：零重排连续弹簧形变层（#player-bar 原位保持布局尺寸不变） */
 #player-bar.dragging{opacity:0 !important;visibility:hidden !important;pointer-events:none !important;transition:none !important}

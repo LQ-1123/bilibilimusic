@@ -12,6 +12,7 @@
   "use strict";
 
   var DEVICE_KEY = "bmDeviceId";
+  var STREAM_KEY = "bmStreamEnabled";
   var HEARTBEAT_MS = 5000;
   var HANDOFF_FADE_MS = 350;   // #23 Phase 3：交接交叉淡入淡出时长（两端同一窗口，中间不留静音缝）
   var $ = function (id) { return document.getElementById(id); };
@@ -69,7 +70,16 @@
   var NAME = deviceName();
   var KIND = deviceKind();
   var NATIVE = window.BiliMusicNative || null;   // Android 原生桥（#26 局域网发现只有手机端有）
-  var REMOTE_BACKEND = NATIVE && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname || "");
+  var REMOTE_BACKEND = false;
+  // 串流状态机（三态）：
+  //   'idle'       — 默认，各设备各自独立播放，不参与跨端会话
+  //   'discovering'— 长按播放条进入预览态，扫描设备但不上报会话（取消→idle，拖到设备→active）
+  //   'active'     — 串流会话激活（本机可能是发送端、控制器或接收端）
+  // 唯两个手势可切换：长按拖到设备 → active；下拉播放条 → idle。
+  var STREAM = 'idle';
+  var sessionBase = "";     // Android 跨端串流对端地址（仅会话信令走电脑端，WebView 页面与音频始终在本机）
+  var peerName = "";
+  var remoteEs = null;      // 连接对端后端时的独立 SSE（EventSource）
   var snapshot = null;      // 最近一次快照 {session, devices}
   var lastReport = "";      // 上次上报指纹（去重）
   var lastReportAt = 0;
@@ -82,8 +92,161 @@
   var claimRev = 0;         // 接管成功时会话的 revision：比它更旧的快照都是「接管之前生成的」
   var CLAIM_GRACE_MS = 8000; // 兜底宽限窗：接管（含预加载）期间的旧快照一律作废
 
+  function apiUrl(path) {
+    return (sessionBase || "") + path;
+  }
+
+  function isStreamEnabled() {
+    return STREAM === 'active';
+  }
+
+  function closeRemoteEs() {
+    if (remoteEs) {
+      try { remoteEs.close(); } catch (e) {}
+      remoteEs = null;
+    }
+  }
+
+  function connectRemoteEs() {
+    if (!sessionBase || !isStreamEnabled() || typeof EventSource === "undefined") return;
+    if (remoteEs) return;
+    try {
+      var es = new EventSource(apiUrl("/api/events"));
+      es.addEventListener("sessionChanged", function (e) {
+        try { applySnapshot(JSON.parse(e.data || "{}")); } catch (err) {}
+      });
+      es.addEventListener("sessionCommand", function (e) {
+        try { handleSessionCommand(JSON.parse(e.data || "{}")); } catch (err) {}
+      });
+      es.addEventListener("transferRequest", function (e) {
+        try { if (isStreamEnabled()) onTransferRequest(JSON.parse(e.data || "{}")); } catch (err) {}
+      });
+      es.addEventListener("transferIn", function (e) {
+        try {
+          var d = JSON.parse(e.data || "{}");
+          if (d && d.toDeviceId === ME) {
+            activateStreaming();
+            onTransferIn(d);
+          } else if (isStreamEnabled()) {
+            onTransferIn(d);
+          }
+        } catch (err) {}
+      });
+      es.addEventListener("transferPosition", function (e) {
+        try { handleTransferPosition(JSON.parse(e.data || "{}")); } catch (err) {}
+      });
+      remoteEs = es;
+    } catch (e) {}
+  }
+
+  function connectPeer(url, name) {
+    var nextUrl = String(url || "").replace(/\/+$/, "");
+    if (!nextUrl || STREAM === 'idle') {
+      disconnectPeer();
+      return;
+    }
+    var changed = sessionBase !== nextUrl;
+    sessionBase = nextUrl;
+    peerName = name || peerName || "";
+    if (changed) closeRemoteEs();
+    if (isStreamEnabled()) connectRemoteEs();
+    hello().then(function () { if (isStreamEnabled()) report(true); });
+    if (pickOpen()) renderPick();
+  }
+
+  function disconnectPeer() {
+    closeRemoteEs();
+    sessionBase = "";
+    peerName = "";
+    snapshot = null;
+    wasActive = false;
+    needGesture = false;
+    pending = null;
+    if (window.BiliBarMirror) BiliBarMirror.off();
+    if (pickOpen()) renderPick();
+  }
+
+  window.__bmStreamPeer = function (info) {
+    var url = info && info.url ? String(info.url) : "";
+    var name = info && info.name ? String(info.name) : "";
+    if (url && STREAM !== 'idle') connectPeer(url, name);
+    else if (!url) disconnectPeer();
+  };
+
+  /** 串流激活的本地效果（进入 'active' 态）。 */
+  function activateStreaming() {
+    STREAM = 'active';
+    if (NATIVE) {
+      if (NATIVE.setLanStreamingEnabled) {
+        try { NATIVE.setLanStreamingEnabled(true); } catch (e) {}
+      }
+      if (sessionBase) connectRemoteEs();
+      else if (NATIVE.discoverPeer) {
+        try { NATIVE.discoverPeer(MID); } catch (e) {}
+      }
+    }
+    if (pickOpen()) renderPick();
+  }
+
+  /** 长按进入预览态（'discovering'）：只扫描不上报。已激活串流时保持 active 只补扫描。 */
+  function beginDiscovery() {
+    if (STREAM === 'discovering') return;
+    if (STREAM === 'idle') STREAM = 'discovering';
+    if (NATIVE) {
+      if (sessionBase) hello();
+      else if (NATIVE.discoverPeer) {
+        try { NATIVE.discoverPeer(MID); } catch (e) {}
+      }
+    } else {
+      hello();
+    }
+    if (pickOpen()) renderPick();
+  }
+
+  /** 关浮层时若仍在预览态（没拖到设备），退回 idle 并停扫描。 */
+  function stopDiscoveryIfIdle() {
+    if (STREAM !== 'discovering') return;
+    STREAM = 'idle';
+    if (NATIVE) {
+      if (NATIVE.stopStreaming) {
+        try { NATIVE.stopStreaming(); } catch (e) {}
+      }
+      disconnectPeer();
+    }
+  }
+
+  /** 释放串流（→ 'idle'）：不再上报会话，对端从此完全独立播放。 */
+  function releaseStreamingLocal() {
+    STREAM = 'idle';
+    wasActive = false;
+    needGesture = false;
+    pending = null;
+    lastReport = "";
+    if (NATIVE) {
+      if (NATIVE.stopStreaming) {
+        try { NATIVE.stopStreaming(); } catch (e) {}
+      } else if (NATIVE.setLanStreamingEnabled) {
+        try { NATIVE.setLanStreamingEnabled(false); } catch (e) {}
+      }
+      disconnectPeer();
+    } else {
+      snapshot = snapshot ? { session: null, transfer: null, devices: snapshot.devices || [] } : null;
+      if (window.BiliBarMirror) BiliBarMirror.off();
+      if (pickOpen()) renderPick();
+    }
+  }
+
+  function enableStreaming() {
+    activateStreaming();
+    hello().then(function () { report(true); });
+  }
+
+  function disableStreaming() {
+    releaseStreamingLocal();
+    closePick();
+  }
   function post(path, body) {
-    return fetch(path, {
+    return fetch(apiUrl(path), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body || {}), cache: "no-store",
     }).then(function (r) {
@@ -121,6 +284,8 @@
   }
 
   function report(force) {
+    if (!isStreamEnabled()) return Promise.resolve(null);
+    if (NATIVE && !sessionBase) return Promise.resolve(null);
     var state = localState();
     if (!state) return Promise.resolve(null);
     var fp = JSON.stringify([state.playing, state.index, state.queue.length,
@@ -129,7 +294,7 @@
     if (!force && fp === lastReport && now - lastReportAt < HEARTBEAT_MS) return Promise.resolve(null);
     lastReport = fp;
     lastReportAt = now;
-    return fetch("/api/session", {
+    return fetch(apiUrl("/api/session"), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state),
@@ -163,6 +328,31 @@
 
   function applySnapshot(snap) {
     if (!snap) return;
+    if (snap.released) {
+      // 对端把音乐接走了：若本机还在播（串流接收端），直接停播；
+      // 不走淡出动画——对端已经在淡入，本机停得越快过渡越自然。
+      var media = window.BiliPlayer && BiliPlayer.activeMedia ? BiliPlayer.activeMedia() : null;
+      if (snap.claimedBy !== ME && (wasActive || (isStreamEnabled() && media && !media.paused))) {
+        try { if (media && !media.paused) { media.pause(); } } catch (e) {}
+        // 音量归位（静默：用 fade 而不是 setInterval，仅在真实环境有效）
+        fade(media, 1, Math.round(HANDOFF_FADE_MS * 0.4)).catch(function () {});
+      }
+      releaseStreamingLocal();
+      if (!NATIVE) {
+        snapshot = { session: null, transfer: null, devices: snap.devices || (snapshot && snapshot.devices) || [] };
+      }
+      if (pickOpen()) renderPick();
+      return;
+    }
+    if (!isStreamEnabled()) {
+      wasActive = false;
+      needGesture = false;
+      pending = null;
+      snapshot = { session: null, transfer: null, devices: snap.devices || (snapshot && snapshot.devices) || [] };
+      if (window.BiliBarMirror) BiliBarMirror.off();
+      if (pickOpen()) renderPick();
+      return;
+    }
     var session = snap.session || null;
     var nowActive = !!(session && session.activeDeviceId === ME);
     if (!nowActive) {
@@ -220,6 +410,7 @@
 
   /** 会话 active 在别的设备上（在放或暂停都算）→ 本机是控制器态。 */
   function remoteActive() {
+    if (!isStreamEnabled()) return null;
     var s = snapshot && snapshot.session;
     if (!s || !s.activeDeviceId || s.activeDeviceId === ME) return null;
     return s;
@@ -275,6 +466,7 @@
     s.classList.toggle("balls", ballMode);
     if (!ballMode) positionPick();
     renderPick();
+    beginDiscovery();
   }
   function closePick(instant) {
     var s = $("dev-pick");
@@ -286,6 +478,7 @@
     if (instant || reduced) {
       s.classList.remove("closing", "blur", "no-enter");
       s.hidden = true;
+      stopDiscoveryIfIdle();
       return;
     }
     if (s.classList.contains("closing")) return;
@@ -294,6 +487,7 @@
       closePickTimer = 0;
       s.classList.remove("closing", "blur", "no-enter");
       s.hidden = true;
+      stopDiscoveryIfIdle();
     }, 190);
   }
 
@@ -400,11 +594,12 @@
     if (Date.now() - volTouchAt < 900 && $("dp-vol")) return;   // 拖远端音量中：先不重画
     var pick = $("dev-pick");
     var remote = remoteActive();
+    var streamOn = isStreamEnabled();
     if (ballMode) {
       var devs = sortedDevices().filter(function (d) { return d.id !== ME; });
-      var sig = "b|" + devs.map(function (d) {
+      var sig = "b|" + (streamOn ? 1 : 0) + "|" + devs.map(function (d) {
         return d.id + ":" + (d.name || "") + ":" + (isActiveDevice(d) ? 1 : 0) + ":" + (d.online ? 1 : 0);
-      }).join(",") + "|r" + (remote ? 1 : 0) + "|rb" + ((REMOTE_BACKEND && NATIVE && NATIVE.useEmbeddedBackend) ? 1 : 0);
+      }).join(",") + "|r" + (remote ? 1 : 0) + "|s" + (sessionBase ? 1 : 0);
       if (sig === lastPickSig && body.childElementCount > 0) {
         var dv = $("dp-vol");
         if (dv && remote && isFinite(Number(remote.volume))) {
@@ -415,20 +610,17 @@
       if (pick) pick.classList.toggle("no-enter", lastPickSig !== "");
       lastPickSig = sig;
       var tail = bareVolHtml(remote);
-      if (REMOTE_BACKEND && NATIVE && NATIVE.useEmbeddedBackend) {
-        tail += '<button type="button" class="dp-float-act" id="dp-local">本机</button>';
-      }
       body.innerHTML = ballHtml(devs) + tail;
       restoreHi();
       bindPick(body);
       return;
     }
     var hint = $("dp-hint");
-    if (hint) hint.textContent = "点一台设备即切换";
+    if (hint) hint.textContent = remote ? "点一台设备切换，或回到本机结束串流" : "点一台设备开始跨端串流";
     var devices = sortedDevices();
     var title = $("dp-title");
     if (title) title.textContent = remote ? "正在 " + (remote.activeDeviceName || "另一台设备") + " 上播放" : "串流到";
-    var dsig = "d|" + devices.map(function (d) {
+    var dsig = "d|" + (streamOn ? 1 : 0) + "|" + devices.map(function (d) {
       return d.id + ":" + (d.name || "") + ":" + (isActiveDevice(d) ? 1 : 0) + ":" + (d.online ? 1 : 0) + ":" + (d.playing ? 1 : 0);
     }).join(",") + "|r" + (remote ? (remote.activeDeviceId || 1) : 0) + "|" + (autoState ? (autoState.enabled + ":" + (autoState.msg || "")) : "");
     if (dsig === lastPickSig && body.childElementCount > 0) {
@@ -442,8 +634,11 @@
     lastPickSig = dsig;
     var html = devices.length ? devices.map(pickRow).join("")
       : '<div class="dp-status"><span class="txt">还没发现别的设备——同一账号的设备打开后会自动出现在这里。</span></div>';
-    if (remote) html += '<div class="dp-sep"></div>' + volHtml(remote);
-    body.innerHTML = html + renderLink();
+    if (remote) {
+      html += '<div class="dp-sep"></div>' + volHtml(remote) +
+        '<div class="dp-sep"></div><div class="dp-pull-hint"><span class="dp-pull-arrow">↓</span><span class="txt">下拉播放条回到本机</span></div>';
+    }
+    body.innerHTML = html;
     restoreHi();          // 拖拽中重绘：把跟手高亮按设备 id 补回来
     bindPick(body);
   }
@@ -454,42 +649,23 @@
     });
     var dv = $("dp-vol");
     if (dv) dv.addEventListener("input", function () { volTouchAt = Date.now(); setRemoteVolume(Number(dv.value)); });
-    var local = $("dp-local");
-    if (local) local.addEventListener("click", function () {
-      if (NATIVE && NATIVE.setAutoConnect) NATIVE.setAutoConnect(false);   // 用户明确要回本机：别过 20 秒又连回去
-      if (NATIVE && NATIVE.useEmbeddedBackend) { window.__toast && window.__toast("已回到本机"); NATIVE.useEmbeddedBackend(); }
-    });
-    var off = $("dp-auto-off");
-    if (off) off.addEventListener("click", function () {
-      if (NATIVE && NATIVE.setAutoConnect) NATIVE.setAutoConnect(false);
-      autoState = { enabled: false };
-      renderPick();
-      window.__toast && window.__toast("已关闭自动连接");
-    });
-    var on = $("dp-auto-on");
-    if (on) on.addEventListener("click", function () {
-      if (NATIVE && NATIVE.setAutoConnect) NATIVE.setAutoConnect(true);
-      autoState = { enabled: true };
-      renderPick();
-      autoTick(true);
-    });
   }
 
-  /** 点/滑到某台设备：本机＝把播放拉过来，别的设备＝把播放推过去。 */
+  /** 点/滑到某台设备：本机＝把播放拉回并释放串流，别的设备＝开启串流并把本机播放推过去。 */
   function pickTo(id) {
-    if (!id) return;
+    if (!id) return Promise.resolve(null);
     var s = snapshot && snapshot.session;
-    if (s && s.activeDeviceId === id && !needGesture) {
-      closePick();   // #29 第三轮：丢回正在播放的那台＝静默收起（用户口径：串流时不要弹提示）
-      return;
-    }
     if (id === ME) {
       closePick();
-      if (needGesture) claimNow(); else startTransfer();
-      return;
+      return pullBackAndRelease();
     }
+    if (s && s.activeDeviceId === id && !needGesture && isStreamEnabled()) {
+      closePick();   // #29 第三轮：丢回正在播放的那台＝静默收起（用户口径：串流时不要弹提示）
+      return Promise.resolve(null);
+    }
+    var req = transferTo(id);
     closePick();
-    transferTo(id);
+    return req;
   }
 
   /** 连续弹簧形变引擎：把 #player-bar 无重排、纯 GPU 地缩进手指下的专辑封面光球，取消则弹回原位，命中则磁吸汇入目标设备。 */
@@ -941,6 +1117,7 @@
       bar.classList.add("stream-armed");
       bar.dataset.dragAt = String(Date.now());
       try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
+      beginDiscovery();
       openPick($("btn-toggle"));
       if (pid != null) { try { bar.setPointerCapture(pid); } catch (e) {} }
     }
@@ -971,7 +1148,7 @@
       start.lastX = ev.clientX;
       start.lastY = ev.clientY;
       start.lastT = now;
-      var isStreaming = bar.classList.contains("mirror") || !!remoteActive();
+      var isStreaming = bar.classList.contains("mirror") || !!remoteActive() || isStreamEnabled();
       if (!mode) {
         var dx0 = ev.clientX - start.x, dy0 = ev.clientY - start.y;
         if (isStreaming && dy0 >= DOWN_START && dy0 > Math.abs(dx0) * 1.1) {
@@ -1058,7 +1235,7 @@
       if (m === "drag") pickTo(dev);
       else if (shouldLocal) {
         try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
-        pickTo(ME);          // 往下拉＝回到本机播放
+        pullBackAndRelease();          // 往下拉＝把歌拉回本机播放并关闭串流
       }
     });
     function cancelBarDrag(ev) {
@@ -1105,32 +1282,21 @@
   var autoState = null;     // 原生回报 {enabled, connected, name, found, msg}
   var autoAt = 0;           // 上次触发扫描的时刻（节流）
 
-  function autoOn() { return !autoState || autoState.enabled !== false; }
-
   function autoTick(force) {
-    if (!NATIVE || !NATIVE.autoConnect) return;
-    if (REMOTE_BACKEND) return;                                        // 已经连在电脑后端上
-    if (!force && !autoOn()) return;
-    if (window.BiliPlayer && BiliPlayer.isPlaying && BiliPlayer.isPlaying()) return;  // 本机正在放：先别打断
+    if (!NATIVE) return;
+    if (!isStreamEnabled()) return;
+    if (sessionBase) return;
     var now = Date.now();
     if (!force && now - autoAt < 15000) return;
     autoAt = now;
-    try { NATIVE.autoConnect(MID); } catch (e) {}
+    try {
+      if (NATIVE.discoverPeer) NATIVE.discoverPeer(MID);
+      else if (NATIVE.autoConnect) NATIVE.autoConnect(MID);
+    } catch (e) {}
   }
 
   function renderLink() {
-    if (!NATIVE || !NATIVE.autoConnect) return "";
-    if (REMOTE_BACKEND) {
-      return '<div class="dp-sep"></div><div class="dp-status"><span class="txt">已连接电脑端 ' + esc(location.hostname) +
-        '（自动 · 曲库与登录来自电脑）</span><button type="button" id="dp-local">回到本机</button></div>';
-    }
-    if (autoOn()) {
-      return '<div class="dp-sep"></div><div class="dp-status"><span class="txt">' +
-        esc((autoState && autoState.msg) || "正在自动查找同一账号的电脑端…") +
-        '</span><button type="button" id="dp-auto-off">关闭</button></div>';
-    }
-    return '<div class="dp-sep"></div><div class="dp-status"><span class="txt">自动连接电脑端：已关闭</span>' +
-      '<button type="button" id="dp-auto-on">开启</button></div>';
+    return "";
   }
 
   /** 原生回报自动连接状态（MainActivity.pushAutoState）。 */
@@ -1158,8 +1324,10 @@
    *  由它 adopt 并上报会话；本机不出声、不抢会话。返回 null＝不在串流态（调用方照常本地播）；
    *  返回 Promise<boolean>：true＝对面接了，false＝对面不可用（调用方回退本地播放）。 */
   function playOnRemote(queue, index, position) {
+    if (!isStreamEnabled()) return null;
     var s = snapshot && snapshot.session;
     if (!s || !s.activeDeviceId || s.activeDeviceId === ME) return null;
+    if (!s.playing) return null;                               // 对面没在播放（已暂停）：点歌在本机自己放
     if (!s.song || !s.song.bvid) return null;                 // 对面没歌：没什么可推的
     if (!queue || !queue.length) return null;
     var body = { queue: queue, index: Math.max(0, index | 0), position: Math.max(0, Number(position) || 0) };
@@ -1203,13 +1371,47 @@
     sendCommand("volume", { volume: v });
   }
 
-  /** 把在放的那台设备的声音搬到 target（本机＝拉过来，别的设备＝推过去）。 */
+  /** 把在放的那台设备的声音搬到 target（拖放到别的设备＝先激活串流、登记本机曲目再移交）。 */
   function transferTo(targetId) {
-    var s = snapshot && snapshot.session;
-    var active = s && s.activeDeviceId;
-    if (!s || !active) { window.__toast && window.__toast("没有可搬运的播放会话"); return Promise.resolve(null); }
+    if (!targetId) return Promise.resolve(null);
+    if (targetId === ME) return pullBackAndRelease();
+    if (NATIVE && !sessionBase) {
+      window.__toast && window.__toast("尚未发现同账号的电脑端");
+      return Promise.resolve(null);
+    }
+    var remote = remoteActive();
+    if (!remote) {
+      var st = localState();
+      if (!st || !st.queue || !st.queue.length) {
+        window.__toast && window.__toast("当前没有可串流的歌曲");
+        return Promise.resolve(null);
+      }
+      activateStreaming();
+      needGesture = false;
+      pending = null;
+      return hello().then(function () {
+        return report(true);
+      }).then(function (rep) {
+        if (rep && rep.session && rep.session.activeDeviceId && rep.session.activeDeviceId !== ME) {
+          wasActive = false;
+          // 对面此前恰好有活跃会话，而本机处于暂停态未能抢占：按「把本机播放推过去」走 playOnRemote 兼容
+          return playOnRemote(st.queue, st.index, st.position);
+        }
+        wasActive = true;
+        return post("/api/session/transfer", { fromDeviceId: ME, toDeviceId: targetId }).then(function (res) {
+          if (res && res.__err) {
+            releaseStreamingLocal();
+            window.__toast && window.__toast("设备未响应，串流未开启");
+            return null;
+          }
+          setTimeout(closePick, 400);
+          return res;
+        });
+      });
+    }
+    var active = remote.activeDeviceId;
     if (active === targetId) return Promise.resolve(null);
-    if (targetId === ME) return startTransfer();
+    activateStreaming();
     needGesture = false; pending = null;   // 把播放推去别台：本机这次「点一下继续播放」作废
     return post("/api/session/transfer", { fromDeviceId: active, toDeviceId: targetId }).then(function (res) {
       if (res && res.__err) { window.__toast && window.__toast("设备未响应或没有可播会话"); return null; }
@@ -1219,19 +1421,41 @@
   }
 
   /** 串流：请对方把播放交到本机（对方现报进度 → 本机预加载 → canplay → claimed）。 */
-  function startTransfer() {
+  function startTransfer(opts) {
+    opts = opts || {};
     var s = snapshot && snapshot.session;
     if (pending) return Promise.resolve(null);   // 已在接管中：静默忽略（串流不弹提示）
     needGesture = false;   // 新的一次接管请求：旧的「点一下继续播放」作废
-    pending = { queue: null, index: 0, position: s ? livePosition(s) : 0, startedAt: Date.now(), live: false };
+    pending = {
+      queue: null, index: 0, position: s ? livePosition(s) : 0,
+      startedAt: Date.now(), live: false, releaseAfter: !!opts.releaseAfter,
+    };
     return post("/api/session/transfer", {
       fromDeviceId: (s && s.activeDeviceId) || "", toDeviceId: ME,
     }).then(function (res) {
       if (res && res.__err) {
         pending = null;
+        if (opts.releaseAfter) {
+          return resumeHere({ releaseAfter: true });
+        }
         window.__toast && window.__toast(res.__err === 409 ? "设备未响应或没有可播会话" : "发起移交失败");
       }
+      return res;
     });
+  }
+
+  /** 下拉回到本机：把当前串流歌曲/进度拉回本机播放，同时通知对端停播并释放串流状态。 */
+  function pullBackAndRelease() {
+    var remote = remoteActive();
+    if (!remote) {
+      releaseStreamingLocal();
+      return Promise.resolve(null);
+    }
+    if (needGesture && pending) {
+      pending.releaseAfter = true;
+      return claimNow();
+    }
+    return startTransfer({ releaseAfter: true });
   }
 
   /** 我是发送端：现场读进度现报（规则①），并**先不暂停**——等 claimed（规则②）。 */
@@ -1247,7 +1471,8 @@
   function onTransferIn(d) {
     if (!d || d.toDeviceId !== ME || !window.BiliPlayer || !BiliPlayer.prepare) return;
     claimFrom = Date.now();   // 宽限窗从「开始接管」就生效：在途的旧快照不能把这次接管打断
-    pending = pending || { startedAt: Date.now() };
+    var releaseAfter = !!(pending && pending.releaseAfter);
+    pending = pending || { startedAt: Date.now(), releaseAfter: releaseAfter };
     pending.queue = d.queue || [];
     pending.index = d.index || 0;
     pending.position = Math.max(pending.position || 0, Number(d.position) || 0);
@@ -1275,13 +1500,21 @@
         return BiliPlayer.resume();      // 用户点按钮触发 → 算手势
       })
       .then(function () {
-        return post("/api/session/claimed", { deviceId: ME, position: pending ? pending.position : 0 });
+        var shouldRelease = Boolean(pending && pending.releaseAfter);
+        return post("/api/session/claimed", {
+          deviceId: ME,
+          position: pending ? pending.position : 0,
+          release: shouldRelease,
+        }).then(function (res) { return { res: res, shouldRelease: shouldRelease }; });
       })
-      .then(function (res) {
+      .then(function (pack) {
+        var res = pack && pack.res;
+        var shouldRelease = pack && pack.shouldRelease;
         if (res && res.__err) {
           window.__toast && window.__toast("接管失败，请重试");
           pending = null;
           needGesture = false;
+          if (shouldRelease) releaseStreamingLocal();
           return;
         }
         var media = BiliPlayer.activeMedia ? BiliPlayer.activeMedia() : null;
@@ -1291,6 +1524,9 @@
         fade(media, 1, HANDOFF_FADE_MS);   // #23 Phase 3：交叉淡入
         pending = null;
         needGesture = false;
+        if (shouldRelease || (res && res.released)) {
+          releaseStreamingLocal();
+        }
       })
       .catch(function () {
         // canplay 超时 / 自动播放被拦：发送端继续播，这里给一个「点一下继续」
@@ -1309,15 +1545,18 @@
   /** 用户点「点一下继续播放」：这一次点击就是手势，play 与 claimed 一起完成。 */
   function claimNow() {
     var at = pending ? pending.position : 0;
+    var shouldRelease = Boolean(pending && pending.releaseAfter);
     claimFrom = Date.now();                // 补手势这条路径同理：从现在起旧快照作废
     var media = BiliPlayer.activeMedia ? BiliPlayer.activeMedia() : null;
     if (media && typeof media.volume === "number") media.volume = 0;
-    BiliPlayer.resume().then(function () {
-      return post("/api/session/claimed", { deviceId: ME, position: at });
+    return BiliPlayer.resume().then(function () {
+      return post("/api/session/claimed", { deviceId: ME, position: at, release: shouldRelease });
     }).then(function (res) {
       if (res && res.__err) {
-        needGesture = false; pending = null; syncBar(); renderPick();
-        window.__toast && window.__toast("接管已超时，请再点一次「串流到本机」");
+        needGesture = false; pending = null;
+        if (shouldRelease) releaseStreamingLocal();
+        else { syncBar(); renderPick(); }
+        window.__toast && window.__toast("接管已超时，请再试一次");
         return;
       }
       needGesture = false;
@@ -1325,30 +1564,95 @@
       claimFrom = Date.now();                // 接管成功：记下版本号（旧快照作废的判据）
       if (res && res.session && res.session.revision != null) claimRev = Number(res.session.revision);
       fade(media, 1, HANDOFF_FADE_MS);
-      syncBar(); renderPick();
+      if (shouldRelease || (res && res.released)) {
+        releaseStreamingLocal();
+      } else {
+        syncBar(); renderPick();
+      }
     }).catch(function () { window.__toast && window.__toast("仍然无法播放，请重试"); });
   }
 
   /** 打开即续播：把远端队列搬到本机，从同一进度开始（点击即用户手势，不会被拦自动播放）。 */
-  function resumeHere() {
+  function resumeHere(opts) {
+    opts = opts || {};
     var remote = remoteActive();
-    if (!remote || !window.BiliPlayer || !BiliPlayer.adopt) return;
-    fetch("/api/session", { cache: "no-store" })
+    if (!remote || !window.BiliPlayer || !BiliPlayer.adopt) {
+      if (opts.releaseAfter) releaseStreamingLocal();
+      return Promise.resolve(null);
+    }
+    return fetch(apiUrl("/api/session"), { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
         var s = data && data.session;
-        if (!s || !s.queue || !s.queue.length) { window.__toast && window.__toast("拿不到对方的播放队列"); return; }
+        if (!s || !s.queue || !s.queue.length) {
+          if (opts.releaseAfter) releaseStreamingLocal();
+          else window.__toast && window.__toast("拿不到对方的播放队列");
+          return;
+        }
         var ok = BiliPlayer.adopt(s.queue, s.index || 0, livePosition(s));
-        if (!ok) window.__toast && window.__toast("接续失败，请重试");
+        if (!ok) {
+          if (opts.releaseAfter) releaseStreamingLocal();
+          else window.__toast && window.__toast("接续失败，请重试");
+          return;
+        }
+        if (opts.releaseAfter) {
+          releaseStreamingLocal();
+          return;
+        }
         setTimeout(function () { report(true); }, 800);
       })
-      .catch(function () { window.__toast && window.__toast("网络错误，接续失败"); });
+      .catch(function () {
+        if (opts.releaseAfter) releaseStreamingLocal();
+        else window.__toast && window.__toast("网络错误，接续失败");
+      });
+  }
+
+  function handleSessionCommand(d) {
+    if (!isStreamEnabled()) return;
+    d = d || {};
+    if (d.targetDeviceId !== ME) return;                 // 命令是给 active 那台设备的
+    var P = window.BiliPlayer;
+    if (!P) return;
+    if (d.type === "toggle") P.toggle();
+    else if (d.type === "play") {
+      // 控制器点歌：带队列的 play＝把这套队列搬过来从这首开始放（#29 第二轮）；否则就是「继续播放」
+      var pl = d.payload || {};
+      if (pl.queue && pl.queue.length && P.adopt) { needGesture = false; P.adopt(pl.queue, pl.index | 0, pl.position || 0); }
+      else if (!P.isPlaying()) P.toggle();
+    }
+    else if (d.type === "pause") { if (P.isPlaying()) P.toggle(); }
+    else if (d.type === "next") P.skip(1);
+    else if (d.type === "prev") P.skip(-1);
+    else if (d.type === "seek") {
+      var media = P.activeMedia ? P.activeMedia() : null;
+      if (media && d.payload && isFinite(d.payload.position)) media.currentTime = Math.max(0, d.payload.position);
+    }
+    else if (d.type === "volume") {
+      // #27 别的设备在调「我这台」的音量：落到播放器与音量条上
+      var v = d.payload && Number(d.payload.volume);
+      if (isFinite(v)) {
+        var m2 = P.activeMedia ? P.activeMedia() : null;
+        if (m2 && P.setVolume) P.setVolume(Math.max(0, Math.min(1, v / 100)));
+        var volEl = $("vol");
+        if (volEl) { volEl.value = String(v); volEl.style.setProperty("--p", v + "%"); }
+      }
+    }
+    setTimeout(function () { report(true); }, 400);
+  }
+
+  function handleTransferPosition(d) {
+    if (isStreamEnabled() && pending && d && isFinite(d.position)) {
+      pending.position = d.position;
+      pending.live = true;
+    }
   }
 
   // ---------- 启动 ----------
 
   function hello() {
-    return fetch("/api/devices/hello", {
+    if (NATIVE && !sessionBase) return Promise.resolve(null);
+    if (NATIVE && STREAM === 'idle') return Promise.resolve(null);
+    return fetch(apiUrl("/api/devices/hello"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deviceId: ME, name: NAME, kind: KIND }),
@@ -1361,9 +1665,23 @@
 
   function start() {
     if (!document.body.dataset.auth || document.body.dataset.auth !== "1") return; // 未登录不参与
-    hello().then(function () { report(true); });
+    if (NATIVE && NATIVE.lanStreamingEnabled) {
+      try { if (NATIVE.lanStreamingEnabled()) STREAM = 'active'; } catch (e) {}
+      if (isStreamEnabled() && NATIVE.streamPeerUrl) {
+        try {
+          var existingPeer = NATIVE.streamPeerUrl();
+          if (existingPeer) connectPeer(existingPeer, NATIVE.streamPeerName ? NATIVE.streamPeerName() : "");
+        } catch (e) {}
+      }
+    }
+    if (!NATIVE) hello();
+    else if (isStreamEnabled() && sessionBase) hello().then(function () { report(true); });
     var idleTick = 0;
     setInterval(function () {
+      if (!isStreamEnabled()) {
+        if (!NATIVE && (idleTick = (idleTick + 1) % 4) === 0) hello(); // 桌面端保持在线，等待手机长按发现
+        return;
+      }
       var s = localState();
       if (s && s.playing) report(false);
       // #26 设备页主界面化：空闲（未播放）也要保活在位状态，否则 30s 后其他端把本机显示成离线
@@ -1373,54 +1691,44 @@
       var el = $(id);
       if (!el) return;
       ["play", "pause", "ended", "seeked"].forEach(function (ev) {
-        el.addEventListener(ev, function () { report(true); });
+        el.addEventListener(ev, function () { if (isStreamEnabled()) report(true); });
       });
     });
     var titleEl = $("player-title");
     if (titleEl && window.MutationObserver) {
-      new MutationObserver(function () { report(true); }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+      new MutationObserver(function () { if (isStreamEnabled()) report(true); }).observe(titleEl, { childList: true, characterData: true, subtree: true });
     }
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) { hello().then(function () { report(true); }); }   // 回前台补报 + 拉最新
+      if (!document.hidden && isStreamEnabled()) { hello().then(function () { report(true); }); }   // 回前台补报 + 拉最新
+      else if (!document.hidden && !NATIVE) { hello(); }
     });
-    window.addEventListener("beforeunload", function () { report(true); });
+    window.addEventListener("beforeunload", function () { if (isStreamEnabled()) report(true); });
     // 远端变化：v3.js 把 SSE 的 sessionChanged 转成 DOM 事件（避免第二条 EventSource）
-    document.addEventListener("bm:sessionChanged", function (e) { applySnapshot(e.detail || {}); });
-    document.addEventListener("bm:sessionCommand", function (e) {
-      var d = e.detail || {};
-      if (d.targetDeviceId !== ME) return;                 // 命令是给 active 那台设备的
-      var P = window.BiliPlayer;
-      if (!P) return;
-      if (d.type === "toggle") P.toggle();
-      else if (d.type === "play") {
-        // 控制器点歌：带队列的 play＝把这套队列搬过来从这首开始放（#29 第二轮）；否则就是「继续播放」
-        var pl = d.payload || {};
-        if (pl.queue && pl.queue.length && P.adopt) { needGesture = false; P.adopt(pl.queue, pl.index | 0, pl.position || 0); }
-        else if (!P.isPlaying()) P.toggle();
-      }
-      else if (d.type === "pause") { if (P.isPlaying()) P.toggle(); }
-      else if (d.type === "next") P.skip(1);
-      else if (d.type === "prev") P.skip(-1);
-      else if (d.type === "seek") {
-        var media = P.activeMedia ? P.activeMedia() : null;
-        if (media && d.payload && isFinite(d.payload.position)) media.currentTime = Math.max(0, d.payload.position);
-      }
-      else if (d.type === "volume") {
-        // #27 别的设备在调「我这台」的音量：落到播放器与音量条上
-        var v = d.payload && Number(d.payload.volume);
-        if (isFinite(v)) {
-          var m2 = P.activeMedia ? P.activeMedia() : null;
-          if (m2 && P.setVolume) P.setVolume(Math.max(0, Math.min(1, v / 100)));
-          var volEl = $("vol");
-          if (volEl) { volEl.value = String(v); volEl.style.setProperty("--p", v + "%"); }
-        }
-      }
-      setTimeout(function () { report(true); }, 400);
+    document.addEventListener("bm:sessionChanged", function (e) {
+      if (NATIVE && sessionBase) return;
+      applySnapshot(e.detail || {});
     });
-    document.addEventListener("bm:transferRequest", function (e) { onTransferRequest(e.detail || {}); });
-    document.addEventListener("bm:transferIn", function (e) { onTransferIn(e.detail || {}); });
+    document.addEventListener("bm:sessionCommand", function (e) {
+      if (NATIVE && sessionBase) return;
+      handleSessionCommand(e.detail || {});
+    });
+    document.addEventListener("bm:transferRequest", function (e) {
+      if (NATIVE && sessionBase) return;
+      if (isStreamEnabled()) onTransferRequest(e.detail || {});
+    });
+    document.addEventListener("bm:transferIn", function (e) {
+      if (NATIVE && sessionBase) return;
+      var d = e.detail || {};
+      if (d && d.toDeviceId === ME) {
+        activateStreaming();
+        onTransferIn(d);
+      } else if (isStreamEnabled()) {
+        onTransferIn(d);
+      }
+    });
     document.addEventListener("bm:transferPosition", function (e) {
-      if (pending && e.detail && isFinite(e.detail.position)) { pending.position = e.detail.position; pending.live = true; }
+      if (NATIVE && sessionBase) return;
+      handleTransferPosition(e.detail || {});
     });
     // #29：手机＝把播放条往上拖（缩成球、球阵选设备）／往下拉（回到本机）；中键就是普通播放/暂停。
     //      桌面＝播放条上的设备图标打开设备列表。
@@ -1437,11 +1745,12 @@
     window.__closeDevPick = closePick;
     window.__isDevPickOpen = pickOpen;
     window.addEventListener("resize", function () { initMobile(); if (pickOpen()) positionPick(); });
-    // Android：启动即自动找「同一账号」的电脑端，不再要求用户先点「连接」
-    if (NATIVE && NATIVE.autoConnect) {
-      setTimeout(function () { autoTick(true); }, 1500);
-      setInterval(autoTick, 20000);
-      document.addEventListener("visibilitychange", function () { if (!document.hidden) autoTick(); });
+    // Android：仅在长按播放条进入串流态且尚未连上对端时才周期补充扫描
+    if (NATIVE) {
+      setInterval(function () { if (isStreamEnabled() && !sessionBase) autoTick(); }, 20000);
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && isStreamEnabled() && !sessionBase) autoTick();
+      });
     }
     // 本机音量的变化（用户拖动音量条 / 系统音量）也上报，别的设备才看得到
     ["audio", "audio2"].forEach(function (id) {
@@ -1452,6 +1761,9 @@
     setInterval(tickPick, 1000);
     window.__sessionSync = {
       deviceId: ME, name: NAME, snapshot: function () { return snapshot; },
+      isStreamEnabled: isStreamEnabled, enableStreaming: enableStreaming, disableStreaming: disableStreaming,
+      beginDiscovery: beginDiscovery, pullBackAndRelease: pullBackAndRelease, releaseStreaming: releaseStreamingLocal,
+      sessionBase: function () { return sessionBase; },
       report: report, hello: hello, resumeHere: resumeHere,
       sendCommand: sendCommand, startTransfer: startTransfer, pending: function () { return pending; },
       needGesture: function () { return needGesture; },
