@@ -1,10 +1,11 @@
-﻿## BiliMusic v2.6.0: 串流 UX 状态机重写 + 新图标 / Streaming state machine & new icon
+## BiliMusic V2.6.0: 串流交互重做与新图标 / Streaming controls and new icons
 
 本次更新为 **v2.6.0（Android `versionCode 20`）**，聚焦跨端串流体验重构与全新品牌图标：
 
 - **串流 UX 状态机重写**：将 `streamEnabled`/`discovering` 两个布尔量合并为三态状态机（`idle → discovering → active`），手势即开关——长按播放条拖到设备球开启串流，下拉播放条回到本机并释放双端串流；移除设备浮层内的「回到本机」按钮，改为粉色动画下拉提示；串流推出后下拉手势立刻生效（不再等 SSE 回包）；修复接收端在未收到中间快照时收到 `released:true` 仍不停播的 bug。 / Streaming is now a three-state machine (`idle → discovering → active`); gesture-only open/close, removed in-panel button, fixed receiver not stopping on release.
 - **深浅色双套图标**：浅色模式使用浅色背景图标，深色模式切换为深色背景图标，浏览器标签页、Android 启动器、PWA manifest 全部跟随系统主题自动切换。 / Light and dark icon variants that follow the system theme across browser tabs, Android launcher, and PWA.
-- **产物**：`BiliMusic-2.6.0-android.apk`（`versionCode 20`）。
+- **Android 弹层**：修复滑动后打开弹层立即收起的问题，支持通过系统返回键关闭头像设置弹层。 / Fixed popovers closing immediately after opening during a fling. Android Back now dismisses the profile popover.
+- **安装包**：Android APK（`versionCode 20`）、Windows x64 EXE、macOS Apple Silicon 和 Intel DMG，附 SHA-256 校验文件。 / Android, Windows x64, and macOS Apple Silicon and Intel installers with SHA-256 checksums.
 
 ---
 

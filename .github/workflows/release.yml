@@ -7,7 +7,7 @@ on:
         required: true
         default: 'v0.3.0'
   push:
-    tags: ['v*']
+    tags: ['v*', 'V*']
 permissions:
   contents: read
 concurrency:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             arch: arm64
           - os: macos-15-intel
             arch: x64
@@ -96,10 +96,7 @@ jobs:
         run: |
           test -n "$KEYSTORE_BASE64"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/bilimusic.jks"
-      - run: |
-          mkdir -p android/app/src/main/res/drawable
-          cp app/web/static/icon-192.png android/app/src/main/res/drawable/icon.png
-          gradle -p android assembleRelease --stacktrace
+      - run: gradle -p android assembleRelease --stacktrace
         env:
           ANDROID_KEYSTORE: ${{ runner.temp }}/bilimusic.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -115,7 +112,7 @@ jobs:
           disable-animations: true
           script: bash packaging/smoke-android.sh
       - run: |
-          VERSION="${RELEASE_TAG#v}"
+          VERSION="${RELEASE_TAG#[vV]}"
           cp android/app/build/outputs/apk/release/app-release.apk "BiliMusic-${VERSION}-android.apk"
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -143,4 +140,15 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cd ..
-          gh release create "$RELEASE_TAG" release-assets/* --target "$GITHUB_SHA" --title "BiliMusic $RELEASE_TAG" --notes-file packaging/release-notes.md
+          awk -v tag="$RELEASE_TAG" '
+            /^## BiliMusic / {
+              if (found) exit
+              found = tolower($3) == tolower(tag ":")
+            }
+            found && /^---\r?$/ { exit }
+            found { print }
+          ' packaging/release-notes.md > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
+            cp packaging/release-notes.md "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release create "$RELEASE_TAG" release-assets/* --target "$GITHUB_SHA" --title "BiliMusic $RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
