@@ -1,3 +1,13 @@
+## BiliMusic v2.6.1: 修复头像弹层自动收回 / Fix avatar popup auto-dismissal
+
+本次更新为 **v2.6.1（Android `versionCode 21`）**，修复点击头像弹出设置框后约 0.5 秒自动收回的问题：
+
+- **修复头像弹层自动收回**：`#m-avatar-pop` 与 `#user-pop` 的捕获阶段全局 `scroll` 监听器原先会拦截播放器标题走马灯（`BiliTicker` 逐帧更新 `scrollLeft`）、回顾页热力图自动右滑、歌词/队列自动滚动等程序化滚动，导致 550ms fling 保护窗一过即误关弹窗；现统一过滤这些非页面滚动目标，同时忽略 350ms 保护窗内对同一触发器的重复点击。 / Ignored marquee (`BiliTicker`) and programmatic scroll targets in `#m-avatar-pop` / `#user-pop` capture-phase `scroll` listeners so popups stay open while tracks with long titles play, and prevented duplicate trigger taps within 350ms from re-animating.
+- **静态资源缓存刷新**：更新 [base.html](app/web/templates/base.html) 静态脚本版本参数（`ticker.js?v=4`、`app.js?v=137`、`v3.js?v=150`、`back-stack.js?v=12`），确保 Service Worker 客户端立即拉取最新修复。 / Bumped static asset query versions for Service Worker cache invalidation.
+- **安装包**：Android APK（`versionCode 21`）、Windows x64 EXE、macOS Apple Silicon 和 Intel DMG，附 SHA-256 校验文件。 / Android, Windows x64, and macOS Apple Silicon and Intel installers with SHA-256 checksums.
+
+---
+
 ## BiliMusic V2.6.0: 串流交互重做与新图标 / Streaming controls and new icons
 
 本次更新为 **v2.6.0（Android `versionCode 20`）**，聚焦跨端串流体验重构与全新品牌图标：
