@@ -441,6 +441,15 @@
       }
     }, true);
     var userPopOpenedAt = 0;
+    function isIgnoredScrollTarget(target) {
+      if (!target) return true;
+      if (target === pop || (pop.contains && pop.contains(target))) return true;
+      if (target.classList && target.classList.contains("ticker-on")) return true;
+      if (target.dataset && (target.dataset.tickerWatch === "1" || target.dataset.autoScrolling === "1")) return true;
+      if (target.id === "player-title" || target.id === "lyrics-scroll") return true;
+      if (target.closest && target.closest("#player-bar, #lyrics-panel, #q-drawer, #queue-view")) return true;
+      return false;
+    }
     var setOpen = function (v) {
       host.classList.toggle("pop-open", v);
       btn.setAttribute("aria-expanded", String(v));
@@ -455,11 +464,11 @@
     });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
     document.addEventListener("click", function (e) {
-      if (!e.target.closest(".user-pop") && Date.now() - userPopOpenedAt > 350) setOpen(false);
+      if (!(e.target && e.target.closest && e.target.closest(".user-pop")) && Date.now() - userPopOpenedAt > 350) setOpen(false);
     });
     document.addEventListener("scroll", function (e) {
       if (!host.classList.contains("pop-open")) return;
-      if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) return;
+      if (isIgnoredScrollTarget(e.target)) return;
       // 安卓 fling 尾巴保护：打开后 550ms 内忽略外部 scroll
       if (Date.now() - userPopOpenedAt < 550) return;
       setOpen(false);
@@ -486,6 +495,15 @@
     if (!pop) return;
     var activeBtn = null;
     var openedAt = 0;
+    function isIgnoredScrollTarget(target) {
+      if (!target) return true;
+      if (target === pop || (pop.contains && pop.contains(target))) return true;
+      if (target.classList && target.classList.contains("ticker-on")) return true;
+      if (target.dataset && (target.dataset.tickerWatch === "1" || target.dataset.autoScrolling === "1")) return true;
+      if (target.id === "player-title" || target.id === "lyrics-scroll") return true;
+      if (target.closest && target.closest("#player-bar, #lyrics-panel, #q-drawer, #queue-view")) return true;
+      return false;
+    }
     function closePop(instant) {
       PopSpring.close(pop, instant);
       document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
@@ -498,7 +516,10 @@
       var trigger = e.target.closest && e.target.closest(".m-avatar-trigger");
       if (trigger) {
         e.stopPropagation();
-        if (!pop.hidden && !pop.dataset.popClosing && activeBtn === trigger && Date.now() - openedAt > 350) { closePop(); return; }
+        if (!pop.hidden && !pop.dataset.popClosing && activeBtn === trigger) {
+          if (Date.now() - openedAt > 350) closePop();
+          return;
+        }
         paintThemeUI();
         if (window.__refreshCacheRow) window.__refreshCacheRow();
         var r = trigger.getBoundingClientRect();
@@ -518,7 +539,7 @@
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
     document.addEventListener("scroll", function (e) {
       if (pop.hidden || pop.dataset.popClosing) return;
-      if (e.target === pop || (e.target && pop.contains && pop.contains(e.target))) return;
+      if (isIgnoredScrollTarget(e.target)) return;
       // 安卓 fling 惯性滚动在手指抬起后仍会连发几十个 scroll 事件，
       // 打开后 550ms 内的外部 scroll 全部视为 fling 尾巴，忽略
       if (Date.now() - openedAt < 550) return;
@@ -536,7 +557,15 @@
   function scrollRecapHeatmapToLatest() {
     requestAnimationFrame(function () {
       document.querySelectorAll("[data-hm-scroll]").forEach(function (el) {
-        if (el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth;
+        if (el.scrollWidth > el.clientWidth) {
+          el.dataset.autoScrolling = "1";
+          el.scrollLeft = el.scrollWidth;
+          if (el._autoScrollTimer) clearTimeout(el._autoScrollTimer);
+          el._autoScrollTimer = setTimeout(function () {
+            el._autoScrollTimer = 0;
+            delete el.dataset.autoScrolling;
+          }, 120);
+        }
       });
     });
   }

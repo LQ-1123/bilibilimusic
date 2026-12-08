@@ -359,6 +359,145 @@ test("3. 点击头像小窗后主界面滑动时自动关闭，弹窗内部滚�
   assert.equal(pop.hidden, true);
 });
 
+test("3b. 播放器走马灯 / 歌词 / 热力图 / 队列自动滚动及 350ms 内重复点击不误关头像弹窗（移动端与桌面端）", () => {
+  const docListeners = {};
+  const winListeners = {};
+  let openCalls = 0;
+  const pop = {
+    hidden: true,
+    dataset: {},
+    style: {},
+    classList: { remove() {}, add() {} },
+    contains: (target) => target === "inside-pop",
+    addEventListener() {},
+  };
+  const triggerBtn = {
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = v; },
+    closest(sel) { return sel === ".m-avatar-trigger" ? triggerBtn : null; },
+    getBoundingClientRect: () => ({ top: 20, bottom: 56, left: 320, right: 356, width: 36, height: 36 }),
+  };
+
+  const mStart = v3Src.indexOf("  // 手机右上角头像系统设置弹层");
+  const mEnd = v3Src.indexOf("  // 「回顾」页热力图自动滚到最右");
+  assert.ok(mStart > 0 && mEnd > mStart);
+
+  let fakeNow = 1700000000000;
+  const mCtx = {
+    Date: { now: () => fakeNow },
+    $: (id) => (id === "m-avatar-pop" ? pop : null),
+    PopSpring: {
+      open(el) { openCalls++; el.hidden = false; },
+      close(el) { el.hidden = true; },
+    },
+    paintThemeUI() {},
+    window: {
+      innerWidth: 390,
+      __paintStreamUI() {},
+      __refreshCacheRow() {},
+      addEventListener(t, fn) { winListeners[t] = fn; },
+    },
+    document: {
+      querySelectorAll: () => [triggerBtn],
+      addEventListener(t, fn, opts) {
+        docListeners[t] = docListeners[t] || [];
+        docListeners[t].push({ fn, opts });
+      },
+    },
+  };
+  vm.runInNewContext(v3Src.slice(mStart, mEnd), mCtx);
+
+  // 打开弹窗
+  docListeners.click[0].fn({ target: triggerBtn, stopPropagation() {} });
+  assert.equal(pop.hidden, false);
+  assert.equal(openCalls, 1);
+
+  // 350ms 内再次点击同一个触发器：既不关闭，也不重复触发 PopSpring.open
+  fakeNow += 100;
+  docListeners.click[0].fn({ target: triggerBtn, stopPropagation() {} });
+  assert.equal(pop.hidden, false);
+  assert.equal(openCalls, 1);
+
+  // 超过 550ms 保护窗后，非页面滚动（走马灯/歌词/热力图/队列）均不得关闭弹窗
+  fakeNow += 1000;
+  const scrollFn = docListeners.scroll[0].fn;
+  const ignoredTargets = [
+    { id: "player-title", classList: { contains: (c) => c === "ticker-on" }, dataset: { tickerWatch: "1" }, closest: (s) => (s.includes("#player-bar") ? {} : null) },
+    { id: "player-title", classList: { contains: () => false }, dataset: { tickerWatch: "1" }, closest: () => null },
+    { id: "lyrics-scroll", classList: { contains: () => false }, dataset: {}, closest: (s) => (s.includes("#lyrics-panel") ? {} : null) },
+    { id: "", classList: { contains: () => false }, dataset: { autoScrolling: "1" }, closest: () => null },
+    { id: "", classList: { contains: () => false }, dataset: {}, closest: (s) => (s.includes("#q-drawer") ? {} : null) },
+  ];
+  for (const target of ignoredTargets) {
+    scrollFn({ target });
+    assert.equal(pop.hidden, false);
+  }
+
+  // 真实主界面滚动在 550ms 后正常关闭
+  scrollFn({ target: "mainEl" });
+  assert.equal(pop.hidden, true);
+
+  // 桌面端 #user-pop 同理验证
+  const dStart = v3Src.indexOf("  // ---------- 用户设置弹层");
+  const dEnd = v3Src.indexOf("  // 手机右上角头像系统设置弹层");
+  assert.ok(dStart > 0 && dEnd > dStart);
+
+  const dBtnListeners = {};
+  const dDocListeners = {};
+  const hostClasses = new Set();
+  const host = {
+    classList: {
+      toggle(c, f) { if (f) hostClasses.add(c); else hostClasses.delete(c); },
+      contains(c) { return hostClasses.has(c); },
+    },
+  };
+  const dBtn = {
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = v; },
+    closest(sel) { return sel === ".side-user" ? host : null; },
+    addEventListener(t, fn, cap) {
+      dBtnListeners[t] = dBtnListeners[t] || [];
+      dBtnListeners[t].push({ fn, cap: !!cap });
+    },
+  };
+  const dPop = {
+    contains: (target) => target === "inside-user-pop",
+    addEventListener() {},
+  };
+  let dNow = 1700000010000;
+  const dCtx = {
+    Date: { now: () => dNow },
+    $: (id) => (id === "side-user-btn" ? dBtn : id === "user-pop" ? dPop : null),
+    window: { confirm: () => false },
+    document: {
+      body: { dataset: { auth: "1" } },
+      addEventListener(t, fn, opts) {
+        dDocListeners[t] = dDocListeners[t] || [];
+        dDocListeners[t].push({ fn, opts });
+      },
+    },
+  };
+  vm.runInNewContext(v3Src.slice(dStart, dEnd), dCtx);
+
+  // 点击侧栏用户按钮打开 #user-pop
+  for (const entry of dBtnListeners.click) {
+    entry.fn({ stopPropagation() {}, stopImmediatePropagation() {} });
+  }
+  assert.equal(host.classList.contains("pop-open"), true);
+
+  // 超过 550ms 后，走马灯 / 歌词 / 自动滚动均不关闭 #user-pop
+  dNow += 1000;
+  const dScrollFn = dDocListeners.scroll[0].fn;
+  for (const target of ignoredTargets) {
+    dScrollFn({ target });
+    assert.equal(host.classList.contains("pop-open"), true);
+  }
+
+  // 主界面手动滚动正常关闭 #user-pop
+  dScrollFn({ target: "mainEl" });
+  assert.equal(host.classList.contains("pop-open"), false);
+});
+
 test("4. 退出再打开应用可记住上次播放（含试听/推荐流与曲库曲目），不自动出声且点一下即播", async () => {
   const storage = new Map();
   const putCalls = [];

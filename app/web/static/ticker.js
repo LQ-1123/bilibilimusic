@@ -35,9 +35,9 @@
         st.pos += st.dir * SPEED * dt / 1000;
         if (st.pos >= st.dist) { st.pos = st.dist; st.dir = -1; st.wait = PAUSE; }
         else if (st.pos <= 0) { st.pos = 0; st.dir = 1; st.wait = PAUSE; }
+        // 滚动内容而不是平移盒子：盒子即裁切容器，transform 会把文字整体甩出容器
+        el.scrollLeft = st.pos;
       }
-      // 滚动内容而不是平移盒子：盒子即裁切容器，transform 会把文字整体甩出容器
-      el.scrollLeft = st.pos;
     });
     if (running.size) requestAnimationFrame(frame);
     else last = 0; // 全部停了就结束循环，下次 set 重新拉起
