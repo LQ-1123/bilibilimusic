@@ -62,7 +62,13 @@ jobs:
       - if: runner.os == 'macOS'
         run: python packaging/smoke-desktop.py desktop/src-tauri/target/release/bundle/macos/BiliMusic.app/Contents/MacOS/bilimusic
       - if: runner.os == 'Windows'
-        run: python packaging/smoke-desktop.py desktop/src-tauri/target/release/bilimusic.exe
+        name: Smoke test installed Windows app
+        run: |
+          $installer = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
+          $installDir = Join-Path $env:RUNNER_TEMP 'BiliMusic-smoke'
+          $install = Start-Process -WindowStyle Hidden -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+          python packaging/smoke-desktop.py (Join-Path $installDir 'bilimusic.exe')
       - if: runner.os == 'macOS'
         run: python packaging/collect-desktop.py mac ${{ matrix.arch }}
       - if: runner.os == 'Windows'
