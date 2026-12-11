@@ -39,7 +39,6 @@ public final class MediaPlaybackService extends Service {
     private static volatile Bitmap lastCover;
     private static volatile long lastPosition = 0;
     private static volatile long lastDuration = 0;
-    private static volatile long lastUpdateElapsedMs = 0;
     private static volatile boolean paused = true;
     private static volatile long trackTransitionUntilMs = 0;
     private static volatile long playStartedElapsedMs = 0;
@@ -60,7 +59,6 @@ public final class MediaPlaybackService extends Service {
             trackTransitionUntilMs = now + 4000L;
             playStartedElapsedMs = now;
         }
-        lastUpdateElapsedMs = now;
 
         MediaPlaybackService svc = activeInstance;
         if (svc != null && running) {
@@ -77,7 +75,6 @@ public final class MediaPlaybackService extends Service {
                 svc.updateSessionState();
                 svc.ensureSessionActive();
                 svc.refreshNotification();
-                LockScreenActivity.notifyStateChanged();
             });
             return;
         }
@@ -105,7 +102,6 @@ public final class MediaPlaybackService extends Service {
     public static void updateProgress(long positionSec, long durationSec) {
         lastPosition = Math.max(0L, positionSec);
         lastDuration = Math.max(0L, durationSec);
-        lastUpdateElapsedMs = SystemClock.elapsedRealtime();
         MediaPlaybackService svc = activeInstance;
         if (svc != null && running) {
             svc.mainHandler.post(() -> {
@@ -121,7 +117,6 @@ public final class MediaPlaybackService extends Service {
         paused = isPaused;
         trackTransitionUntilMs = now + 4000L;
         if (!isPaused) playStartedElapsedMs = now;
-        lastUpdateElapsedMs = now;
         MediaPlaybackService svc = activeInstance;
         if (svc != null && running) {
             svc.mainHandler.post(() -> {
@@ -129,7 +124,6 @@ public final class MediaPlaybackService extends Service {
                 svc.applyPlayStateChange();
                 svc.updateSessionState();
                 svc.refreshNotification();
-                LockScreenActivity.notifyStateChanged();
             });
             return;
         }
@@ -146,62 +140,10 @@ public final class MediaPlaybackService extends Service {
         } catch (Exception ignored) {}
     }
 
-    public static final class PlaybackSnapshot {
-        public final String title;
-        public final String artist;
-        public final String coverUrl;
-        public final Bitmap cover;
-        public final long positionSec;
-        public final long durationSec;
-        public final boolean paused;
-        public final long updatedElapsedMs;
-
-        PlaybackSnapshot(String title, String artist, String coverUrl, Bitmap cover,
-                         long positionSec, long durationSec, boolean paused, long updatedElapsedMs) {
-            this.title = title;
-            this.artist = artist;
-            this.coverUrl = coverUrl;
-            this.cover = cover;
-            this.positionSec = positionSec;
-            this.durationSec = durationSec;
-            this.paused = paused;
-            this.updatedElapsedMs = updatedElapsedMs;
-        }
-
-        public long livePositionSec() {
-            long base = Math.max(0L, positionSec);
-            if (paused || updatedElapsedMs <= 0L) return durationSec > 0 ? Math.min(durationSec, base) : base;
-            long deltaSec = Math.max(0L, (SystemClock.elapsedRealtime() - updatedElapsedMs) / 1000L);
-            long live = base + deltaSec;
-            return durationSec > 0 ? Math.min(durationSec, live) : live;
-        }
-    }
-
-    public static PlaybackSnapshot getSnapshot() {
-        return new PlaybackSnapshot(
-            lastTitle, lastArtist, lastCoverUrl, lastCover,
-            lastPosition, lastDuration, paused, lastUpdateElapsedMs
-        );
-    }
-
-    public static void dispatchToggle(android.content.Context ctx) {
-        MainActivity.evalInPage("BiliPlayer.toggle()");
-    }
-
-    public static void dispatchPrev(android.content.Context ctx) {
-        MainActivity.evalInPage("BiliPlayer.skip(-1)");
-    }
-
-    public static void dispatchNext(android.content.Context ctx) {
-        MainActivity.evalInPage("BiliPlayer.skip(1)");
-    }
-
     public static void dispatchSeek(android.content.Context ctx, long posMs) {
         long clampedMs = Math.max(0L, posMs);
         lastPosition = clampedMs / 1000L;
-        lastUpdateElapsedMs = SystemClock.elapsedRealtime();
         MainActivity.evalInPage("window.BiliPlayer&&BiliPlayer.seekTo&&BiliPlayer.seekTo(" + (clampedMs / 1000.0) + ")");
-        LockScreenActivity.notifyStateChanged();
     }
 
     private MediaSessionCompat session;
@@ -274,17 +216,14 @@ public final class MediaPlaybackService extends Service {
             lastPosition = intent.getLongExtra("position", lastPosition);
             lastDuration = intent.getLongExtra("duration", lastDuration);
             paused = intent.getBooleanExtra("paused", paused);
-            lastUpdateElapsedMs = SystemClock.elapsedRealtime();
         }
         if (!lastCoverUrl.isEmpty() && lastCover == null) {
             loadCover(lastCoverUrl);
         }
         registerNoisyReceiver();
-        registerScreenReceiver();
         applyPlayStateChange();
         updateSessionState();
         ensureSessionActive();
-        LockScreenActivity.notifyStateChanged();
         Notification notification = buildNotification();
         try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -322,47 +261,6 @@ public final class MediaPlaybackService extends Service {
 
     // 耳机拔出（#4）：AUDIO_BECOMING_NOISY 时暂停页面播放（Chromium 不处理此广播）
     private android.content.BroadcastReceiver noisyReceiver;
-    private android.content.BroadcastReceiver screenReceiver;
-
-    private void registerScreenReceiver() {
-        if (screenReceiver != null) return;
-        screenReceiver = new android.content.BroadcastReceiver() {
-            @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
-                if (intent == null) return;
-                String act = intent.getAction();
-                if (Intent.ACTION_SCREEN_OFF.equals(act)) {
-                    boolean enabled = getSharedPreferences("bm", MODE_PRIVATE).getBoolean("lockScreenCover", false);
-                    if (running && !paused && enabled) {
-                        try {
-                            Intent lockIntent = new Intent(MediaPlaybackService.this, LockScreenActivity.class);
-                            lockIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                                | Intent.FLAG_ACTIVITY_NO_ANIMATION
-                                | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                                | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
-                            startActivity(lockIntent);
-                        } catch (Exception ignored) {}
-                    }
-                } else if (Intent.ACTION_USER_PRESENT.equals(act)) {
-                    LockScreenActivity.closeIfOpen();
-                }
-            }
-        };
-        android.content.IntentFilter filter = new android.content.IntentFilter();
-        filter.addAction(Intent.ACTION_SCREEN_OFF);
-        filter.addAction(Intent.ACTION_USER_PRESENT);
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(screenReceiver, filter);
-        }
-    }
-
-    private void unregisterScreenReceiver() {
-        if (screenReceiver != null) {
-            try { unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
-            screenReceiver = null;
-        }
-    }
 
     private void registerNoisyReceiver() {
         if (noisyReceiver != null) return;
@@ -372,10 +270,8 @@ public final class MediaPlaybackService extends Service {
                 // 直接暂停媒体元素（pause 事件会同步 UI 与壳层通知图标；toggle 在暂停态会误恢复）
                 MainActivity.evalInPage("window.BiliPlayer&&BiliPlayer.pause?BiliPlayer.pause('noisy'):document.getElementById('audio').pause()");
                 paused = true;
-                lastUpdateElapsedMs = SystemClock.elapsedRealtime();
                 refreshNotification();
                 updateSessionState();
-                LockScreenActivity.notifyStateChanged();
             }
         };
         android.content.IntentFilter noisyFilter = new android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY);
@@ -451,7 +347,6 @@ public final class MediaPlaybackService extends Service {
                     mainHandler.post(() -> {
                         if (running) {
                             updateSessionState();
-                            LockScreenActivity.notifyStateChanged();
                             refreshNotification();
                         }
                     });
@@ -501,8 +396,6 @@ public final class MediaPlaybackService extends Service {
         if (activeInstance == this) activeInstance = null;
         mainHandler.removeCallbacksAndMessages(null);
         unregisterNoisyReceiver();
-        unregisterScreenReceiver();
-        LockScreenActivity.closeIfOpen();
         releaseLocks();   // #45
         if (session != null) { session.release(); session = null; }
         stopForeground(STOP_FOREGROUND_REMOVE);

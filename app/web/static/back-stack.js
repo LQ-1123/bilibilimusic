@@ -10,6 +10,17 @@
   var layers = []; // 注册表 [{id, el, isOpen(), close()}]
   var open = [];   // 当前记录为打开的层 id（LIFO）
   var silent = {}; // popstate 触发的关闭：observer 对账时不再 history.back()
+  var pendingBacks = 0; // UI 主动调用 history.back() 尚未收到对应 popstate 的次数
+  var pendingBackTimer = 0;
+
+  function noteSelfBack(n) {
+    pendingBacks += n;
+    if (pendingBackTimer) clearTimeout(pendingBackTimer);
+    pendingBackTimer = setTimeout(function () {
+      pendingBacks = 0;
+      pendingBackTimer = 0;
+    }, 600);
+  }
 
   function byId(id) {
     for (var i = 0; i < layers.length; i++) if (layers[i].id === id) return layers[i];
@@ -33,9 +44,11 @@
       try { now = l.isOpen(); } catch (e) { return; }
       var tracked = open.indexOf(l.id) !== -1;
       if (now) {
+        // 若层在关闭动画期间被重新打开，清掉陈旧的 silent 标记
+        if (silent[l.id]) delete silent[l.id];
         // tracked && silent = 系统返回触发的关闭动画进行中（hidden 延迟 300~420ms）：
         // DOM 还开着也不能再推历史，否则一次返回会凭空多出一条记录
-        if (!tracked && !silent[l.id]) {
+        if (!tracked) {
           open.push(l.id);
           added.push(l.id);
         }
@@ -51,7 +64,10 @@
       if (backs) { history.replaceState(state, ""); backs--; }
       else history.pushState(state, "");
     });
-    for (var i = 0; i < backs; i++) history.back();
+    if (backs > 0) {
+      noteSelfBack(backs);
+      for (var i = 0; i < backs; i++) history.back();
+    }
   }
 
   function popTo(depth) {
@@ -65,6 +81,20 @@
 
   window.addEventListener("popstate", function (e) {
     var depth = e.state && e.state.bm === "layer" ? e.state.depth : 0;
+    if (pendingBacks > 0) {
+      pendingBacks--;
+      if (pendingBacks === 0 && pendingBackTimer) {
+        clearTimeout(pendingBackTimer);
+        pendingBackTimer = 0;
+      }
+      // 若自触发的 history.back() 异步到达前又打开了新层（如立即点开头像弹窗），补回栈顶历史项而不是把新层关掉
+      if (open.length > depth) {
+        try {
+          history.pushState({ bm: "layer", id: open[open.length - 1], depth: open.length }, "");
+        } catch (err) {}
+      }
+      return;
+    }
     popTo(depth); // 系统返回：严格 LIFO 逐层关
   });
 
@@ -75,6 +105,11 @@
   window.__backStackReset = function () {
     open = [];
     silent = {};
+    pendingBacks = 0;
+    if (pendingBackTimer) {
+      clearTimeout(pendingBackTimer);
+      pendingBackTimer = 0;
+    }
     try { history.replaceState(null, ""); } catch (e) {}
   };
 

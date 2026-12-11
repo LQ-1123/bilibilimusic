@@ -265,14 +265,21 @@ test("1. 跨端串流生命周期：PC 放 A、手机放 B 互不干扰；长按
   assert.equal(claimedCalls.length, 0);
 });
 
-test("2. Android 锁屏后台播放保护：不抢占 WebView AudioFocus、WebView 保活、锁屏封面默认关闭与禁止后台 startService", () => {
+test("2. Android 锁屏后台播放保护：不抢占 WebView AudioFocus、WebView 保活、彻底移除自定义锁屏页与禁止后台 startService", () => {
   assert.match(mainActivitySrc, /class BackgroundAudioWebView extends WebView/);
   assert.match(mainActivitySrc, /onWindowVisibilityChanged\(int visibility\)[\s\S]*MediaPlaybackService\.isPlayingNow\(\)[\s\S]*super\.onWindowVisibilityChanged\(View\.VISIBLE\)/);
   assert.match(mainActivitySrc, /MediaPlaybackService\.updateProgress/);
   assert.match(mainActivitySrc, /MediaPlaybackService\.updatePaused/);
   assert.match(mainActivitySrc, /MediaPlaybackService\.startOrUpdate/);
-  assert.match(mainActivitySrc, /prefs\(\)\.getBoolean\("lockScreenCover", false\)/);
   assert.match(mainActivitySrc, /moveTaskToBack\(true\)/);
+
+  assert.equal(fs.existsSync("android/app/src/main/java/io/github/lq1123/bilimusic/LockScreenActivity.java"), false);
+  const manifestSrc = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+  assert.doesNotMatch(manifestSrc, /LockScreenActivity/);
+  assert.doesNotMatch(mainActivitySrc, /lockScreenEnabled|setLockScreenEnabled|lockScreenCover/);
+  assert.doesNotMatch(mediaServiceSrc, /LockScreenActivity|registerScreenReceiver|screenReceiver|PlaybackSnapshot|lockScreenCover/);
+  assert.doesNotMatch(baseHtmlSrc, /acct-lockscreen|toggleLockScreenCover/);
+  assert.doesNotMatch(appSrc, /paintLockScreenRow|toggleLockScreenCover|lockScreenEnabled/);
 
   assert.doesNotMatch(mediaServiceSrc, /requestAudioFocus|AUDIOFOCUS_GAIN/);
   assert.match(mediaServiceSrc, /FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK/);
@@ -280,7 +287,7 @@ test("2. Android 锁屏后台播放保护：不抢占 WebView AudioFocus、WebVi
   assert.match(mediaServiceSrc, /delayedReleaseLocks/);
 });
 
-test("3. 点击头像小窗后主界面滑动时自动关闭，弹窗内部滚动不误关", () => {
+test("3. 点击头像小窗后仅在真实用户滚轮/滑屏手势后的页面滚动才关闭，惯性余波与视口微调不闪回", () => {
   const docListeners = {};
   const winListeners = {};
   const popContains = (target) => target === "inside-pop";
@@ -292,11 +299,13 @@ test("3. 点击头像小窗后主界面滑动时自动关闭，弹窗内部滚�
     contains: popContains,
     addEventListener() {},
   };
+  let triggerRect = { top: 20, bottom: 56, left: 320, right: 356, width: 36, height: 36 };
   const triggerBtn = {
+    isConnected: true,
     attributes: {},
     setAttribute(k, v) { this.attributes[k] = v; },
     closest(sel) { return sel === ".m-avatar-trigger" ? triggerBtn : null; },
-    getBoundingClientRect: () => ({ top: 20, bottom: 56, left: 320, right: 356, width: 36, height: 36 }),
+    getBoundingClientRect: () => triggerRect,
   };
 
   // Extract only the mobile avatar popup IIFE from v3.js
@@ -304,7 +313,6 @@ test("3. 点击头像小窗后主界面滑动时自动关闭，弹窗内部滚�
   const end = v3Src.indexOf("  // 「回顾」页热力图自动滚到最右");
   assert.ok(start > 0 && end > start);
 
-  // 可控时钟：模拟 fling 尾巴（打开后立即连发的 scroll）与之后的手动滚动
   let fakeNow = 1700000000000;
   const ctx = {
     Date: { now: () => fakeNow },
@@ -340,21 +348,29 @@ test("3. 点击头像小窗后主界面滑动时自动关闭，弹窗内部滚�
   const scrollEntry = docListeners.scroll[0];
   assert.equal(scrollEntry.opts.capture, true);
 
-  // Scrolling inside popup itself keeps it open
-  scrollEntry.fn({ target: "inside-pop" });
-  assert.equal(pop.hidden, false);
-
-  // 打开后立刻连发的多个外部 scroll（Android fling 尾巴）都不关闭弹窗
+  // 未经过用户滚轮/滑屏手势的任意外部 scroll（长 fling 尾巴 / 布局重排），即使过了 2000ms 也不误关
   for (let i = 0; i < 30; i++) scrollEntry.fn({ target: "mainEl" });
-  assert.equal(pop.hidden, false);
-
-  // fling 尾巴持续几百 ms 后仍在保护窗内
-  fakeNow += 300;
+  fakeNow += 2000;
   scrollEntry.fn({ target: "mainEl" });
   assert.equal(pop.hidden, false);
 
-  // 550ms 保护窗过后，用户的手动滚动正常关闭弹窗
-  fakeNow += 400;
+  // 移动端视口高度微调（resize）重定位而不关闭
+  triggerRect = { top: 28, bottom: 64, left: 320, right: 356, width: 36, height: 36 };
+  winListeners.resize();
+  assert.equal(pop.hidden, false);
+  assert.equal(pop.style.top, "72px");
+
+  // 弹窗内部触摸滑动不武装关闭
+  docListeners.touchstart[0].fn({ target: "inside-pop", touches: [{ clientX: 200, clientY: 200 }] });
+  docListeners.touchmove[0].fn({ target: "inside-pop", touches: [{ clientX: 200, clientY: 240 }] });
+  scrollEntry.fn({ target: "inside-pop" });
+  scrollEntry.fn({ target: "mainEl" });
+  assert.equal(pop.hidden, false);
+
+  // 弹窗外部真实触摸滑屏（>=10px）后触发主界面滚动，正常关闭弹窗
+  docListeners.touchstart[0].fn({ target: "mainEl", touches: [{ clientX: 180, clientY: 300 }] });
+  docListeners.touchmove[0].fn({ target: "mainEl", touches: [{ clientX: 180, clientY: 260 }] });
+  docListeners.touchend[0].fn({});
   scrollEntry.fn({ target: "mainEl" });
   assert.equal(pop.hidden, true);
 });
@@ -372,6 +388,7 @@ test("3b. 播放器走马灯 / 歌词 / 热力图 / 队列自动滚动及 350ms 
     addEventListener() {},
   };
   const triggerBtn = {
+    isConnected: true,
     attributes: {},
     setAttribute(k, v) { this.attributes[k] = v; },
     closest(sel) { return sel === ".m-avatar-trigger" ? triggerBtn : null; },
@@ -418,8 +435,9 @@ test("3b. 播放器走马灯 / 歌词 / 热力图 / 队列自动滚动及 350ms 
   assert.equal(pop.hidden, false);
   assert.equal(openCalls, 1);
 
-  // 超过 550ms 保护窗后，非页面滚动（走马灯/歌词/热力图/队列）均不得关闭弹窗
+  // 即使有滚轮武装，非页面滚动（走马灯/歌词/热力图/队列）均不得关闭弹窗
   fakeNow += 1000;
+  docListeners.wheel[0].fn({ target: "mainEl" });
   const scrollFn = docListeners.scroll[0].fn;
   const ignoredTargets = [
     { id: "player-title", classList: { contains: (c) => c === "ticker-on" }, dataset: { tickerWatch: "1" }, closest: (s) => (s.includes("#player-bar") ? {} : null) },
@@ -433,7 +451,7 @@ test("3b. 播放器走马灯 / 歌词 / 热力图 / 队列自动滚动及 350ms 
     assert.equal(pop.hidden, false);
   }
 
-  // 真实主界面滚动在 550ms 后正常关闭
+  // 真实主界面滚动正常关闭
   scrollFn({ target: "mainEl" });
   assert.equal(pop.hidden, true);
 
@@ -485,15 +503,25 @@ test("3b. 播放器走马灯 / 歌词 / 热力图 / 队列自动滚动及 350ms 
   }
   assert.equal(host.classList.contains("pop-open"), true);
 
-  // 超过 550ms 后，走马灯 / 歌词 / 自动滚动均不关闭 #user-pop
+  // 350ms 内重复点击不误关
+  dNow += 100;
+  for (const entry of dBtnListeners.click) {
+    entry.fn({ stopPropagation() {}, stopImmediatePropagation() {} });
+  }
+  assert.equal(host.classList.contains("pop-open"), true);
+
+  // 未武装的 scroll 不关闭 #user-pop；武装后忽略目标也不关闭
   dNow += 1000;
   const dScrollFn = dDocListeners.scroll[0].fn;
+  dScrollFn({ target: "mainEl" });
+  assert.equal(host.classList.contains("pop-open"), true);
+  dDocListeners.wheel[0].fn({ target: "mainEl" });
   for (const target of ignoredTargets) {
     dScrollFn({ target });
     assert.equal(host.classList.contains("pop-open"), true);
   }
 
-  // 主界面手动滚动正常关闭 #user-pop
+  // 真实滚轮后主界面滚动正常关闭 #user-pop
   dScrollFn({ target: "mainEl" });
   assert.equal(host.classList.contains("pop-open"), false);
 });
@@ -782,4 +810,114 @@ test("5. Android WebView 不设置 navigator.mediaSession（避免与原生 Medi
   assert.equal(fakeEl.src, "http://127.0.0.1:18123/api/stream/BV1xx411c7mD?tier=192");
   assert.equal(played, 1);
   assert.equal(fallbackCtx.tryCompatAudioFallback(fakeEl), false);
+});
+
+test("6. back-stack 忽略 UI 关闭触发的迟到 popstate，不把紧接着打开的头像弹窗闪关；真实返回键仍正常关闭", () => {
+  const backStackSrc = fs.readFileSync("app/web/static/back-stack.js", "utf8");
+  const observers = [];
+  const winListeners = {};
+  const historyStack = [];
+  let historyBackCalls = 0;
+
+  class FakeObserver {
+    constructor(cb) {
+      this.cb = cb;
+      observers.push(this);
+    }
+    observe(el) {
+      this.el = el;
+    }
+    trigger() {
+      this.cb([]);
+    }
+  }
+
+  const makeBox = (hidden = true) => ({
+    hidden,
+    dataset: {},
+    classList: { contains: (c) => c === "hidden" && hidden },
+  });
+  const els = {
+    app: { dataset: { view: "home" } },
+    "login-modal": makeBox(true),
+    "mini-modal": makeBox(true),
+    "search-drop": makeBox(true),
+    "dev-pick": makeBox(true),
+    "m-avatar-pop": makeBox(true),
+    "lyrics-panel": makeBox(true),
+    "queue-view": makeBox(true),
+    "up-panel": makeBox(true),
+  };
+
+  const ctx = {
+    MutationObserver: FakeObserver,
+    history: {
+      state: null,
+      pushState(s) { historyStack.push(s); this.state = s; },
+      replaceState(s) {
+        if (historyStack.length) historyStack[historyStack.length - 1] = s;
+        else historyStack.push(s);
+        this.state = s;
+      },
+      back() { historyBackCalls += 1; },
+    },
+    window: null,
+    document: {
+      readyState: "complete",
+      body: { classList: { contains: () => false } },
+      getElementById: (id) => els[id] || null,
+      addEventListener() {},
+    },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  };
+  ctx.window = ctx;
+  ctx.window.addEventListener = (t, fn) => {
+    winListeners[t] = winListeners[t] || [];
+    winListeners[t].push(fn);
+  };
+  ctx.window.__closeMobileAvatarPop = () => { els["m-avatar-pop"].hidden = true; };
+
+  vm.runInNewContext(backStackSrc, ctx);
+
+  const obs = observers.find((o) => o.el === els["m-avatar-pop"]);
+  assert.ok(obs);
+
+  // 1) 打开 -> UI 关闭，触发 1 次 history.back()
+  els["m-avatar-pop"].hidden = false;
+  obs.trigger();
+  assert.equal(ctx.__backStackDepth(), 1);
+  els["m-avatar-pop"].hidden = true;
+  obs.trigger();
+  assert.equal(historyBackCalls, 1);
+
+  // 2) 在刚才 history.back() 的异步 popstate 到达前，用户立刻再次点开头像弹窗
+  els["m-avatar-pop"].hidden = false;
+  obs.trigger();
+  assert.equal(ctx.__backStackDepth(), 1);
+
+  // 迟到的自触发 popstate 到达：不得关闭刚打开的头像弹窗
+  winListeners.popstate.forEach((fn) => fn({ state: null }));
+  assert.equal(els["m-avatar-pop"].hidden, false);
+  assert.equal(ctx.__backStackDepth(), 1);
+
+  // 3) 用户再次真正按系统返回键：此时 popstate 正常关闭头像弹窗
+  winListeners.popstate.forEach((fn) => fn({ state: null }));
+  assert.equal(els["m-avatar-pop"].hidden, true);
+});
+
+test("7. Android 冷启动使用原生硬件加速 SplashView（真实 bilitune 图标），并移除旧版 GIF 开屏资源", () => {
+  const splashViewPath = "android/app/src/main/java/io/github/lq1123/bilimusic/SplashView.java";
+  assert.equal(fs.existsSync(splashViewPath), true);
+  const splashViewSrc = fs.readFileSync(splashViewPath, "utf8");
+  assert.match(splashViewSrc, /R\.drawable\.icon/);
+  assert.match(splashViewSrc, /postInvalidateOnAnimation\(\)/);
+  assert.match(splashViewSrc, /RadialGradient/);
+
+  assert.match(mainActivitySrc, /new SplashView\(this,\s*isSystemDark\(\)\)/);
+  assert.doesNotMatch(mainActivitySrc, /GifMovieView|splash-light\.gif|splash-dark\.gif|buildSplashOverlay/);
+
+  assert.equal(fs.existsSync("app/web/static/splash-light.gif"), false);
+  assert.equal(fs.existsSync("app/web/static/splash-dark.gif"), false);
+  assert.equal(fs.existsSync("packaging/gen_splash_gif.py"), false);
 });

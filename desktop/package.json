@@ -1,6 +1,6 @@
 {
   "name": "bilimusic",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "BiliMusic Tauri desktop shell",
   "private": true,
   "scripts": {

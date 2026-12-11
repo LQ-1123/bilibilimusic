@@ -12,6 +12,11 @@
     <span class="pl-pill">{{ r.genre }}</span>
     <span class="q dim">REC</span>
     <span class="du">{{ r.duration_text }}</span>
+    <span class="row-acts">
+      <button class="q-next-btn" type="button" data-play-next data-bvid="{{ r.bvid }}" data-artist="{{ r.artist }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </span>
   </div>
   {% endfor %}
 </div>

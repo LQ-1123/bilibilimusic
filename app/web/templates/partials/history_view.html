@@ -176,6 +176,9 @@
           <span class="cv none" aria-hidden="true">♪</span>
           {% endif %}
           <span class="rank" aria-hidden="true">{{ loop.index }}</span>
+          <button class="q-next-btn q-next-card" type="button" data-play-next data-bvid="{{ t.bvid }}" data-cid="{{ t.cid }}" data-title="{{ t.title }}" data-artist="{{ t.artist }}" data-cover="{{ t.cover }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
         </span>
         <span class="t1">{{ t.title }}</span>
         <span class="t2">{{ t.artist }} · {{ t.plays }} 次</span>
@@ -202,6 +205,11 @@
             <span class="cv" aria-hidden="true">♪</span>
             {% endif %}
             <span class="at" aria-hidden="true">{{ r.at }}</span>
+            {% if r.bvid %}
+            <button class="q-next-btn q-next-card" type="button" data-play-next data-bvid="{{ r.bvid }}" data-cid="{{ r.cid }}" data-title="{{ r.title }}" data-artist="{{ r.artist }}" data-cover="{{ r.cover }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            {% endif %}
           </span>
           <span class="t1">{{ r.title }}</span>
           <span class="t2">{{ r.artist }}</span>

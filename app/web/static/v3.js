@@ -441,6 +441,9 @@
       }
     }, true);
     var userPopOpenedAt = 0;
+    var userScrollArmed = false;
+    var userScrollArmAt = 0;
+    var userTouchStart = null;
     function isIgnoredScrollTarget(target) {
       if (!target) return true;
       if (target === pop || (pop.contains && pop.contains(target))) return true;
@@ -453,6 +456,9 @@
     var setOpen = function (v) {
       host.classList.toggle("pop-open", v);
       btn.setAttribute("aria-expanded", String(v));
+      userScrollArmed = false;
+      userScrollArmAt = 0;
+      userTouchStart = null;
       if (v) {
         userPopOpenedAt = Date.now();
       }
@@ -460,17 +466,44 @@
     window.__closeUserPop = function () { setOpen(false); };
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
+      if (host.classList.contains("pop-open") && Date.now() - userPopOpenedAt <= 350) return;
       setOpen(!host.classList.contains("pop-open"));
     });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
     document.addEventListener("click", function (e) {
-      if (!(e.target && e.target.closest && e.target.closest(".user-pop")) && Date.now() - userPopOpenedAt > 350) setOpen(false);
+      if (!(e.target && e.target.closest && e.target.closest(".user-pop, #side-user-btn")) && Date.now() - userPopOpenedAt > 350) setOpen(false);
     });
+    document.addEventListener("wheel", function (e) {
+      if (!host.classList.contains("pop-open")) return;
+      if (e.target === pop || (pop.contains && pop.contains(e.target))) return;
+      userScrollArmed = true;
+      userScrollArmAt = Date.now();
+    }, { capture: true, passive: true });
+    document.addEventListener("touchstart", function (e) {
+      if (!host.classList.contains("pop-open")) return;
+      if (e.target === pop || (pop.contains && pop.contains(e.target))) return;
+      if (e.target && e.target.closest && e.target.closest("#side-user-btn")) return;
+      if (e.touches && e.touches[0]) {
+        userTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+    }, { capture: true, passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (!host.classList.contains("pop-open") || !userTouchStart || !e.touches || !e.touches[0]) return;
+      var dx = e.touches[0].clientX - userTouchStart.x;
+      var dy = e.touches[0].clientY - userTouchStart.y;
+      if (Math.hypot(dx, dy) >= 10) {
+        userScrollArmed = true;
+        userScrollArmAt = Date.now();
+      }
+    }, { capture: true, passive: true });
+    var clearUserTouch = function () { userTouchStart = null; };
+    document.addEventListener("touchend", clearUserTouch, { capture: true, passive: true });
+    document.addEventListener("touchcancel", clearUserTouch, { capture: true, passive: true });
     document.addEventListener("scroll", function (e) {
       if (!host.classList.contains("pop-open")) return;
       if (isIgnoredScrollTarget(e.target)) return;
-      // 安卓 fling 尾巴保护：打开后 550ms 内忽略外部 scroll
-      if (Date.now() - userPopOpenedAt < 550) return;
+      // 仅在弹窗打开后确认过真实用户滚轮/滑屏手势时才关闭，屏蔽惯性余波/程序化滚动
+      if (!userScrollArmed || Date.now() - userScrollArmAt > 1500) return;
       setOpen(false);
     }, { capture: true, passive: true });
     // #41 退出登录：桌面侧栏弹层与手机账号页共用一份逻辑（带二次确认，避免误触清掉凭据）
@@ -495,6 +528,9 @@
     if (!pop) return;
     var activeBtn = null;
     var openedAt = 0;
+    var scrollArmed = false;
+    var scrollArmAt = 0;
+    var touchStart = null;
     function isIgnoredScrollTarget(target) {
       if (!target) return true;
       if (target === pop || (pop.contains && pop.contains(target))) return true;
@@ -505,6 +541,9 @@
       return false;
     }
     function closePop(instant) {
+      scrollArmed = false;
+      scrollArmAt = 0;
+      touchStart = null;
       PopSpring.close(pop, instant);
       document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
         t.setAttribute("aria-expanded", "false");
@@ -527,6 +566,9 @@
         pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
         pop.hidden = false;
         openedAt = Date.now();
+        scrollArmed = false;
+        scrollArmAt = 0;
+        touchStart = null;
         PopSpring.open(pop, r);
         document.querySelectorAll(".m-avatar-trigger").forEach(function (t) {
           t.setAttribute("aria-expanded", t === trigger ? "true" : "false");
@@ -537,16 +579,52 @@
       if (!pop.hidden && !pop.dataset.popClosing && !pop.contains(e.target) && Date.now() - openedAt > 350) closePop();
     });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
+    document.addEventListener("wheel", function (e) {
+      if (pop.hidden || pop.dataset.popClosing) return;
+      if (e.target === pop || (pop.contains && pop.contains(e.target))) return;
+      scrollArmed = true;
+      scrollArmAt = Date.now();
+    }, { capture: true, passive: true });
+    document.addEventListener("touchstart", function (e) {
+      if (pop.hidden || pop.dataset.popClosing) return;
+      if (e.target === pop || (pop.contains && pop.contains(e.target))) return;
+      if (e.target && e.target.closest && e.target.closest(".m-avatar-trigger")) return;
+      if (e.touches && e.touches[0]) {
+        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+    }, { capture: true, passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (pop.hidden || pop.dataset.popClosing || !touchStart || !e.touches || !e.touches[0]) return;
+      var dx = e.touches[0].clientX - touchStart.x;
+      var dy = e.touches[0].clientY - touchStart.y;
+      if (Math.hypot(dx, dy) >= 10) {
+        scrollArmed = true;
+        scrollArmAt = Date.now();
+      }
+    }, { capture: true, passive: true });
+    var clearTouch = function () { touchStart = null; };
+    document.addEventListener("touchend", clearTouch, { capture: true, passive: true });
+    document.addEventListener("touchcancel", clearTouch, { capture: true, passive: true });
     document.addEventListener("scroll", function (e) {
       if (pop.hidden || pop.dataset.popClosing) return;
       if (isIgnoredScrollTarget(e.target)) return;
-      // 安卓 fling 惯性滚动在手指抬起后仍会连发几十个 scroll 事件，
-      // 打开后 550ms 内的外部 scroll 全部视为 fling 尾巴，忽略
-      if (Date.now() - openedAt < 550) return;
+      // 仅在弹窗打开后确认过真实用户滚轮/滑屏手势时才关闭，屏蔽安卓长 fling 尾巴与程序化滚动
+      if (!scrollArmed || Date.now() - scrollArmAt > 1500) return;
       closePop();
     }, { capture: true, passive: true });
     window.addEventListener("resize", function () {
-      if (!pop.hidden && !pop.dataset.popClosing && Date.now() - openedAt > 400) closePop(true);
+      if (pop.hidden || pop.dataset.popClosing) return;
+      if (window.innerWidth > 900) {
+        closePop(true);
+        return;
+      }
+      if (activeBtn && activeBtn.isConnected !== false && activeBtn.getBoundingClientRect) {
+        var r = activeBtn.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          pop.style.top = Math.round(r.bottom + 8) + "px";
+          pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + "px";
+        }
+      }
     });
     window.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && !pop.hidden && !pop.dataset.popClosing) closePop();
@@ -3000,6 +3078,7 @@
       }
     }, { passive: true });
     panel.addEventListener("touchmove", function (e) {
+      if (document.body.classList.contains("q-dragging")) { touchPull = null; return; }
       if (!touchPull || !e.touches || !e.touches[0]) return;
       if (touchPull.mode === "scroll") return;
       if (touchPull.mode === "drag") {
@@ -3051,6 +3130,7 @@
       };
     });
     window.addEventListener("pointermove", function (e) {
+      if (document.body.classList.contains("q-dragging")) { pull = null; return; }
       if (!pull || e.pointerId !== pull.pid) return;
       var dx = e.clientX - pull.x, dy = e.clientY - pull.y;
       if (!pull.locked) {

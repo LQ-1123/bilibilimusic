@@ -29,9 +29,7 @@ import java.net.URL;
 public class MainActivity extends Activity {
     private WebView web;
     private android.widget.FrameLayout rootView;
-    private android.widget.FrameLayout splashView;
-    private android.widget.TextView splashBrand;
-    private android.graphics.drawable.Drawable splashDrawable;
+    private SplashView splashView;
     private boolean splashDismissed;
     private String origin;
     /** #26 当前页面实际加载的 origin：内嵌后端或局域网发现的电脑后端（导航放行/登录跳转都认它）。 */
@@ -70,7 +68,7 @@ public class MainActivity extends Activity {
         rootView.addView(web, new android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-        splashView = buildSplashOverlay();
+        splashView = new SplashView(this, isSystemDark());
         rootView.addView(splashView, new android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT));
@@ -149,14 +147,8 @@ public class MainActivity extends Activity {
 
     private void pushInsets(int top, int bottom, int left, int right) {
         insTop = top; insBottom = bottom; insLeft = left; insRight = right;
-        if (splashBrand != null && !splashDismissed) {
-            android.widget.FrameLayout.LayoutParams lp =
-                (android.widget.FrameLayout.LayoutParams) splashBrand.getLayoutParams();
-            int nextBottom = bottom + dp(46);
-            if (lp.bottomMargin != nextBottom) {
-                lp.bottomMargin = nextBottom;
-                splashBrand.setLayoutParams(lp);
-            }
+        if (splashView != null && !splashDismissed) {
+            splashView.setBottomInset(bottom);
         }
         if (web == null) return;
         // insets 是物理像素；CSS 变量按 WebView 的 CSS px 消费，必须除以 density
@@ -284,13 +276,6 @@ public class MainActivity extends Activity {
             }
             @JavascriptInterface public void requestIgnoreBatteryOptimization() {
                 runOnUiThread(() -> promptIgnoreBattery());
-            }
-            /** 锁屏全屏封面开关（默认关闭：避免另起单实例锁屏页抢占主任务栈导致解锁后退出；需要时可手动开启）。 */
-            @JavascriptInterface public boolean lockScreenEnabled() {
-                return prefs().getBoolean("lockScreenCover", false);
-            }
-            @JavascriptInterface public void setLockScreenEnabled(boolean on) {
-                prefs().edit().putBoolean("lockScreenCover", on).apply();
             }
             /** v2.2 验收反馈②：真实系统深浅推给页面——部分 ROM/WebView 的 matchMedia 不随系统更新。 */
             @JavascriptInterface public boolean systemDark() {
@@ -598,123 +583,32 @@ public class MainActivity extends Activity {
             watch = null;
         }
         watchTask = null;
-        stopSplashAnimation();
-        splashView = null;
-        splashBrand = null;
+        if (splashView != null) {
+            splashView.stop();
+            splashView = null;
+        }
         if (web != null) web.destroy();
         activeWeb = null;
         super.onDestroy();
     }
 
-    private int dp(float v) {
-        return Math.round(android.util.TypedValue.applyDimension(
-            android.util.TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
-    }
-
-    private android.widget.FrameLayout buildSplashOverlay() {
-        boolean dark = isSystemDark();
-        android.widget.FrameLayout overlay = new android.widget.FrameLayout(this);
-        overlay.setBackgroundColor(dark ? 0xFF111215 : 0xFFFFFFFF);
-        overlay.setClickable(true);
-        overlay.setFocusable(true);
-
-        String assetPath = dark ? "static/splash-dark.gif" : "static/splash-light.gif";
-        android.widget.FrameLayout.LayoutParams gifLp = new android.widget.FrameLayout.LayoutParams(
-            dp(220), dp(220), android.view.Gravity.CENTER);
-        gifLp.bottomMargin = dp(48);
-
-        if (Build.VERSION.SDK_INT >= 28) {
-            android.widget.ImageView iv = new android.widget.ImageView(this);
-            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            try {
-                android.graphics.ImageDecoder.Source src =
-                    android.graphics.ImageDecoder.createSource(getAssets(), assetPath);
-                android.graphics.drawable.Drawable d = android.graphics.ImageDecoder.decodeDrawable(src);
-                iv.setImageDrawable(d);
-                splashDrawable = d;
-                if (d instanceof android.graphics.drawable.AnimatedImageDrawable) {
-                    ((android.graphics.drawable.AnimatedImageDrawable) d).start();
-                }
-            } catch (Exception ignored) {}
-            overlay.addView(iv, gifLp);
-        } else {
-            GifMovieView mv = new GifMovieView(this, assetPath);
-            overlay.addView(mv, gifLp);
-        }
-
-        splashBrand = new android.widget.TextView(this);
-        splashBrand.setText("BiliMusic");
-        splashBrand.setTextColor(dark ? 0xFFFB7299 : 0xFFE84A7F);
-        splashBrand.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 21f);
-        splashBrand.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-        splashBrand.setLetterSpacing(0.06f);
-        android.widget.FrameLayout.LayoutParams brandLp = new android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
-        brandLp.bottomMargin = dp(52);
-        overlay.addView(splashBrand, brandLp);
-        return overlay;
-    }
-
-    private void stopSplashAnimation() {
-        if (Build.VERSION.SDK_INT >= 28 && splashDrawable instanceof android.graphics.drawable.AnimatedImageDrawable) {
-            try { ((android.graphics.drawable.AnimatedImageDrawable) splashDrawable).stop(); } catch (Exception ignored) {}
-        }
-        splashDrawable = null;
-    }
-
     private void dismissSplash() {
         if (splashDismissed || splashView == null) return;
         splashDismissed = true;
-        final android.widget.FrameLayout view = splashView;
+        final SplashView view = splashView;
         view.animate()
             .alpha(0f)
-            .scaleX(1.03f)
-            .scaleY(1.03f)
-            .setDuration(320)
-            .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator())
+            .scaleX(1.07f)
+            .scaleY(1.07f)
+            .setDuration(360)
+            .setInterpolator(new android.view.animation.PathInterpolator(0.22f, 0f, 0f, 1f))
             .withEndAction(() -> {
-                stopSplashAnimation();
+                view.stop();
                 if (rootView != null && view.getParent() == rootView) {
                     rootView.removeView(view);
                 }
                 if (splashView == view) splashView = null;
-                splashBrand = null;
             })
             .start();
-    }
-
-    /** API 26-27 兼容 GIF 视图（Movie 解码，硬件层关闭以保帧绘制）。 */
-    @SuppressWarnings("deprecation")
-    private static final class GifMovieView extends View {
-        private android.graphics.Movie movie;
-        private long startMs;
-
-        GifMovieView(android.content.Context ctx, String assetPath) {
-            super(ctx);
-            setLayerType(LAYER_TYPE_SOFTWARE, null);
-            try (InputStream in = ctx.getAssets().open(assetPath)) {
-                movie = android.graphics.Movie.decodeStream(in);
-            } catch (Exception ignored) {}
-        }
-
-        @Override protected void onDraw(android.graphics.Canvas canvas) {
-            if (movie == null || movie.width() <= 0 || movie.height() <= 0) return;
-            long now = android.os.SystemClock.uptimeMillis();
-            if (startMs == 0) startMs = now;
-            int dur = movie.duration();
-            if (dur <= 0) dur = 2000;
-            movie.setTime((int) ((now - startMs) % dur));
-            float sx = (float) getWidth() / movie.width();
-            float sy = (float) getHeight() / movie.height();
-            float s = Math.min(sx, sy);
-            canvas.save();
-            canvas.translate((getWidth() - movie.width() * s) / 2f, (getHeight() - movie.height() * s) / 2f);
-            canvas.scale(s, s);
-            movie.draw(canvas, 0f, 0f);
-            canvas.restore();
-            postInvalidateOnAnimation();
-        }
     }
 }

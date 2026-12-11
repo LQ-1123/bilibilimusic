@@ -13,16 +13,16 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=318">
+  <link rel="stylesheet" href="/static/style.css?v=319">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=4" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
-  <script src="/static/app.js?v=137" defer></script>
+  <script src="/static/app.js?v=141" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=150" defer></script>
+  <script src="/static/v3.js?v=152" defer></script>
   <script src="/static/session-sync.js?v=32" defer></script>
-  <script src="/static/back-stack.js?v=12" defer></script>
+  <script src="/static/back-stack.js?v=13" defer></script>
 </head>
 <body {% block bodyclass %}{% endblock %} data-auth="{{ '1' if logged_in else '0' }}" data-mid="{{ mid or '' }}">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -144,10 +144,6 @@
     <button type="button" class="ap-item hidden" id="acct-battery" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); requestBatteryWhitelist();" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
       <span>防卡顿 · 加入电池白名单</span>
-    </button>
-    <button type="button" class="ap-item hidden" id="acct-lockscreen" onclick="toggleLockScreenCover();" role="menuitem">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      <span id="acct-lockscreen-label">锁屏全屏封面 · 关</span>
     </button>
     <button type="button" class="ap-item" onclick="if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); clearListenCache();" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>

@@ -2,7 +2,7 @@
 {% for s in recent %}
 <button type="button" class="songcard" data-play="{{ s.id }}" title="{{ s.title }}">
   <span class="sc">
-    <span class="im"><img src="{{ s.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
+    <span class="im"><img src="{{ s.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="q-next-btn q-next-card" role="button" tabindex="0" data-play-next data-song-id="{{ s.id }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();window.__playNextFromBtn&&window.__playNextFromBtn(this)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></span>
     <span class="nm" title="{{ s.title }}">{{ s.title }}</span>
     <span class="ar">{{ s.artist }}</span>
   </span>

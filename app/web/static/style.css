@@ -311,20 +311,20 @@ html[data-theme="light"] .alb-stack::after{
 .pl-chip.on{background:var(--pink-tint);border-color:transparent;color:var(--pink-txt)}
 
 /* ---------- 曲目列表 ---------- */
-.list-head{display:grid;grid-template-columns:28px 48px minmax(0,1fr) 112px 56px 48px 76px;gap:16px;
+.list-head{display:grid;grid-template-columns:28px 48px minmax(0,1fr) 112px 56px 48px 116px;gap:16px;
   padding:0 10px 9px;border-bottom:1px solid var(--stroke);font-size:11px;color:var(--txt3);letter-spacing:.6px}
 .list-head .r{text-align:right}
 .tracklist{border-top:1px solid transparent}
-/* #43：UP 视图右侧列表（PC）——一行只留「封面 · 歌名 · 收藏」 */
-.list-head-mini{grid-template-columns:44px minmax(0,1fr) 44px;gap:14px;padding-left:10px;padding-right:10px}
-.trk.trk-mini{grid-template-columns:44px minmax(0,1fr) 44px;gap:14px;min-height:60px;padding:8px 10px}
+/* #43：UP 视图右侧列表（PC）——一行只留「封面 · 歌名 · 下一首/收藏」 */
+.list-head-mini{grid-template-columns:44px minmax(0,1fr) 84px;gap:14px;padding-left:10px;padding-right:10px}
+.trk.trk-mini{grid-template-columns:44px minmax(0,1fr) 84px;gap:14px;min-height:60px;padding:8px 10px}
 .trk.trk-mini .t1{font-size:14px}
 .trk.trk-mini .row-acts{justify-content:flex-end}
 .trk.trk-mini .star{width:36px;height:36px;color:var(--txt3)}
 .trk.trk-mini .star.on{color:var(--pink)}
 .trk.trk-mini:hover .star{color:var(--txt2)}
 .trk.trk-mini .star.on:hover,.trk.trk-mini .star:hover{color:var(--pink-txt)}
-.trk{display:grid;grid-template-columns:28px 48px minmax(0,1fr) 112px 56px 48px 76px;gap:16px;align-items:center;
+.trk{display:grid;grid-template-columns:28px 48px minmax(0,1fr) 112px 56px 48px 116px;gap:16px;align-items:center;
   min-height:72px;padding:12px 10px;border-radius:8px;cursor:pointer;transition:background .18s}
 .trk[hidden]{display:none}
 .trk:hover{background:var(--card)}
@@ -349,6 +349,7 @@ html[data-theme="light"] .alb-stack::after{
 .trk .row-acts button:hover{background:var(--raise)}
 .trk:focus-within .row-acts button{opacity:1}
 .trk .addto{opacity:0;color:var(--txt3);transition:.2s;display:grid;place-items:center;font-size:14px}
+.trk .addto svg{width:17px;height:17px;display:block}
 .trk:hover .addto{opacity:1}
 .trk .addto:hover{color:var(--pink-txt)}
 /* #37：合集容器里的收藏星标（未收藏=灰空心，已收藏=粉色实心；点击切换） */
@@ -2030,7 +2031,7 @@ body.msearch-input .edge-blur-bottom{display:none !important}
   .tb-right .tb-chip{padding:0 11px}
   .tb-chip .lbl{display:none}
   .list-head{display:none}
-  .trk{grid-template-columns:40px minmax(0,1fr) 88px;gap:10px;min-height:68px;padding:10px 4px}
+  .trk{grid-template-columns:40px minmax(0,1fr) 128px;gap:10px;min-height:68px;padding:10px 4px}
   .trk .im{width:40px;height:40px}
   .trk .no,.trk.playing .eqbox,.trk .pl-pill,.trk .q,.trk .du{display:none}
   .trk .row-acts button{width:40px;height:40px}
@@ -2349,3 +2350,43 @@ html[data-theme="light"] .pb-halo-ring{
   .pb-halo-layer{display:none !important}
   #player-bar.pb-impact{animation:none !important}
 }
+
+/* ---------- 下一首播放（+）按钮与队列长按拖动排序 ---------- */
+.songcard .im,.sr-song .im,.rec-card .im,.hv-card .im{position:relative}
+.up-video{position:relative}
+.q-next-btn{
+  width:32px;height:32px;flex:none;border-radius:999px;display:grid;place-items:center;
+  color:var(--txt2);background:transparent;border:none;cursor:pointer;
+  transition:background .16s ease,color .16s ease,transform .16s cubic-bezier(.32,1.28,.42,1),opacity .18s ease;
+}
+.q-next-btn svg{width:16px;height:16px;display:block}
+.q-next-btn:hover{background:var(--pink-tint);color:var(--pink-txt)}
+.q-next-btn:active{transform:scale(.9)}
+.q-next-btn.q-next-ok{background:var(--pink-tint) !important;color:var(--pink-txt) !important;opacity:1 !important;transform:scale(1.06)}
+.trk .q-next-btn,.drow .q-next-btn,.sd-row .q-next-btn,.up-song .q-next-btn{opacity:.72}
+.trk:hover .q-next-btn,.drow:hover .q-next-btn,.sd-row:hover .q-next-btn,.up-song:hover .q-next-btn{opacity:1}
+.q-next-card,.up-video .q-next-btn{
+  position:absolute;right:8px;top:8px;z-index:4;width:30px;height:30px;
+  color:#fff;background:rgba(16,17,22,.56);border:1px solid rgba(255,255,255,.16);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  opacity:0;
+}
+.hv-card .q-next-card{top:auto;bottom:8px;left:8px;right:auto}
+.songcard:hover .q-next-card,.sr-song:hover .q-next-card,.rec-card:hover .q-next-card,.hv-card:hover .q-next-card,.up-video:hover .q-next-btn,
+.songcard:focus-within .q-next-card,.sr-song:focus-within .q-next-card,.rec-card:focus-within .q-next-card,.hv-card:focus-within .q-next-card,.up-video:focus-within .q-next-btn{
+  opacity:1;
+}
+.q-next-card:hover,.up-video .q-next-btn:hover{background:var(--pink);color:#fff;border-color:transparent}
+@media (pointer:coarse){
+  .trk .q-next-btn,.drow .q-next-btn,.sd-row .q-next-btn,.up-song .q-next-btn{opacity:1}
+  .q-next-card,.up-video .q-next-btn{opacity:.94}
+}
+.q-list li{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.q-list li.q-drag-sibling{transition:transform .18s cubic-bezier(.22,1,.36,1)}
+.q-list li.q-drag-active{
+  z-index:24;background:var(--glass-strong);box-shadow:0 12px 30px rgba(0,0,0,.28);
+  border-radius:12px;will-change:transform;pointer-events:none;
+}
+.q-list li.q-drag-active::before{display:none}
+body.q-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+body.q-dragging .q-scroll,body.q-dragging #q-drawer .q-body{touch-action:none}

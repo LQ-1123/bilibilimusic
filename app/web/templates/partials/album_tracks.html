@@ -13,7 +13,10 @@
     <span class="q{{ '' if s.quality_label == '192K' else ' dim' }}">{{ s.quality_label }}</span>
     <span class="du">{{ s.duration_text }}</span>
     <span class="row-acts">
-      {% if s.collected %}<button class="addto" type="button" data-add="{{ s.id }}" title="收藏到歌单">＋</button>{% endif %}
+      <button class="q-next-btn" type="button" data-play-next data-song-id="{{ s.id }}" data-bvid="{{ s.bvid }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      {% if s.collected %}<button class="addto" type="button" data-add="{{ s.id }}" title="收藏到歌单" aria-label="收藏到歌单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7M17 13v6M14 16h6"/></svg></button>{% endif %}
       {% set is_series = album is not none and album.kind == 'series' %}
       <button class="star{{ ' on' if s.collected else '' }}" type="button"
               {% if s.collected %}data-uncollect="{{ s.id }}" title="{% if is_series %}移出曲库并取消该视频的 B 站收藏{% else %}移出曲库（不影响 B 站收藏）{% endif %}" aria-label="移出曲库"

@@ -58,6 +58,9 @@
       <span class="im"><img src="{{ r.cover_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>
       <span class="t1" title="{{ r.title }}">{{ r.title }}</span>
       <span class="t2">{{ r.artist }}</span>
+      <button class="q-next-btn q-next-card" type="button" data-play-next data-bvid="{{ r.bvid }}" data-artist="{{ r.artist }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
     </div>
     {% endfor %}
   </div>

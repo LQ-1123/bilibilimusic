@@ -1,3 +1,16 @@
+## BiliMusic v2.7.0: 下一首播放、队列拖拽排序与原生硬件加速开屏 / Play Next, Queue Reordering & Native Splash
+
+本次更新为 **v2.7.0（Android `versionCode 22`）**，带来「下一首播放」与队列拖拽排序、重构 Android 原生硬件加速开屏并精简锁屏架构、彻底修复头像弹层闪回，并重写双语文档与实机界面截图：
+
+- **下一首播放（`+`）与防幽灵起播**：首页每日精选、专辑、资料库、搜索、歌单、UP 主主页与回顾页的每首歌曲均新增 `+` 按钮，一键插入当前曲目下一首；修复空队列状态下点 `+` 触发幽灵起播的问题，并修复 `__playNextFromBtn` 在带 `data-bvid` 的按钮上误读自身属性导致队列显示「下一首播放」的问题。 / Added `+` Play Next buttons across all song lists and cards, fixed empty-queue ghost playback, and fixed `__playNextFromBtn` resolving the button itself instead of the parent track row.
+- **播放队列长按拖拽排序**：手机端播放列表与桌面端右侧队列抽屉均支持长按拖拽调整曲目顺序，兼容顺序、随机与漫游电台队列，并同步更新当前曲目游标。 / Added long-press drag-to-reorder in both mobile and desktop queues across sequential, shuffle, and radio modes.
+- **Android 原生硬件加速 `SplashView` 开屏重构**：移除旧版 GIF 开屏资源，改为原生硬件加速绘制的 `SplashView` 图标与脉冲动画，WebView 首帧就绪后平滑淡出。 / Replaced animated GIF splash assets with a hardware-accelerated native `SplashView` that cross-fades cleanly into the first WebView frame.
+- **移除独立锁屏页 & 彻底修复头像弹窗闪回**：移除 `LockScreenActivity`（保留系统锁屏媒体通知与后台播放保活），并完善头像设置弹层与 Android 返回栈交互。 / Removed standalone `LockScreenActivity` (keeping system media notifications & background audio) and stabilized avatar popover / back-stack dismissal.
+- **全新双语 README 与实机截图**：使用 Playwright 重新抓取深浅色云母雾面桌面端与手机端 9 张界面截图，重写 [README.md](README.md) 与 [README.en.md](README.en.md)。 / Rewrote bilingual READMEs with 9 fresh Playwright screenshots under `docs/shots/`.
+- **安装包**：Android APK（`versionCode 22`）、Windows x64 EXE、macOS Apple Silicon 和 Intel DMG，附 SHA-256 校验文件。 / Android, Windows x64, and macOS Apple Silicon and Intel installers with SHA-256 checksums.
+
+---
+
 ## BiliMusic v2.6.1: 修复头像弹层自动收回 / Fix avatar popup auto-dismissal
 
 本次更新为 **v2.6.1（Android `versionCode 21`）**，修复点击头像弹出设置框后约 0.5 秒自动收回的问题：
