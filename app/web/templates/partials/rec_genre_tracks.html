@@ -16,6 +16,9 @@
       <button class="q-next-btn" type="button" data-play-next data-bvid="{{ r.bvid }}" data-artist="{{ r.artist }}" title="下一首播放" aria-label="下一首播放" onclick="event.stopPropagation(); window.__playNextFromBtn && window.__playNextFromBtn(this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
+      <button class="addto" type="button" data-rec="{{ r.bvid }}" data-url="https://www.bilibili.com/video/{{ r.bvid }}" title="加入歌单" aria-label="加入歌单" onclick="event.stopPropagation()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7M17 13v6M14 16h6"/></svg>
+      </button>
     </span>
   </div>
   {% endfor %}

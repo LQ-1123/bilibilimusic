@@ -354,7 +354,7 @@ html[data-theme="light"] .alb-stack::after{
 .trk .row-acts button{width:36px;height:36px;flex:none;border-radius:6px}
 .trk .row-acts button:hover{background:var(--raise)}
 .trk:focus-within .row-acts button{opacity:1}
-.trk .addto{opacity:0;color:var(--txt3);transition:.2s;display:grid;place-items:center;font-size:14px}
+.trk .addto{opacity:.72;color:var(--txt2);transition:.2s;display:grid;place-items:center;font-size:14px}
 .trk .addto svg{width:17px;height:17px;display:block}
 .trk:hover .addto{opacity:1}
 .trk .addto:hover{color:var(--pink-txt)}

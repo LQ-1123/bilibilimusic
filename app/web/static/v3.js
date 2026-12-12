@@ -1342,6 +1342,8 @@
   };
 
   window.playRecRow = function (row, fromSearch) {
+    var ev = window.event;
+    if (ev && ev.target && ev.target.closest && ev.target.closest(".addto, .q-next-btn")) return;
     if (!window.playStream) return;
     var img = row.querySelector("img");
     var song = {
@@ -3937,6 +3939,10 @@
             if (window.htmx) {
               htmx.ajax("GET", "/partials/playlists", { target: "#playlists-bar", swap: "innerHTML" });
               htmx.trigger(document.body, "refreshSongs");
+              htmx.trigger(document.body, "playlistsChanged");
+            }
+            if (dtState.kind === "album" && dtState.id) {
+              loadAlbumTracks(dtState.id, albumDetailGeneration).catch(function () {});
             }
           })
           .catch(function () { window.__toast("网络错误，请重试"); });

@@ -182,9 +182,17 @@ def add_song_to_playlist(song_id: int, playlist_id: int, fav_folder_id: int = 0)
             )
         ).first()
         if existing is not None:
+            changed = False
             if fav_folder_id and existing.fav_folder_id != fav_folder_id:
                 existing.fav_folder_id = fav_folder_id
                 session.add(existing)
+                changed = True
+            if not song.collected:
+                song.collected = True
+                song.created_at = utc_now()
+                session.add(song)
+                changed = True
+            if changed:
                 session.commit()
             return False
         if song.playlist_id and song.playlist_id != playlist_id and song.id is not None:
@@ -196,6 +204,9 @@ def add_song_to_playlist(song_id: int, playlist_id: int, fav_folder_id: int = 0)
                 fav_folder_id=int(fav_folder_id or 0),
             )
         )
+        if not song.collected:
+            song.collected = True
+            song.created_at = utc_now()
         if not song.playlist_id:
             song.playlist_id = playlist_id
         if fav_folder_id and not song.fav_folder_id:

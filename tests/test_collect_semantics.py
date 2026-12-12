@@ -243,3 +243,39 @@ def test_legacy_album_table_migrates_collected_default_one(tmp_path):
         assert row is not None
         assert row.collected is True
     engine.dispose()
+
+
+def test_direct_add_uncollected_album_song_to_custom_playlist(db_env):
+    """未点星的合集曲目可直接通过「加入歌单」入库到目标歌单，不污染默认歌单或专辑栏。"""
+    from app.db.models import Playlist
+
+    playlists.ensure_default()
+    with dbs.new_session() as session:
+        custom_pl = Playlist(name="粤语精选", folder_ids="[888]")
+        session.add(custom_pl)
+        session.commit()
+        custom_pl_id = custom_pl.id
+        album = Album(kind="paged", source_bvid="BVdirect", title="测试合集",
+                      artist="UP", cover_url="", total_pages=2, materialized_pages=2,
+                      collected=False)
+        session.add(album)
+        session.flush()
+        session.add(Song(bvid="BVdirect", aid=55, cid=555, title="直达单曲", artist="UP",
+                         duration=200, audio_path="", cover_path="", source_url="",
+                         playlist_id=0, album_id=album.id or 0, track_no=1, collected=False))
+        session.commit()
+        target_id = session.exec(select(Song).where(Song.cid == 555)).first().id
+
+    class _FavBili:
+        async def favorite_into(self, aid, ids, title_maker):
+            return 888
+
+    res = asyncio.run(playlists.add_song(custom_pl_id, target_id, _FavBili()))
+    assert res["added"] is True
+
+    songs_in_custom = library.list_songs(limit=10, playlist_id=custom_pl_id)
+    assert [s.title for s in songs_in_custom] == ["直达单曲"]
+    assert songs_in_custom[0].collected is True
+    assert library.list_albums(only_collected=True) == []
+    default_pl = playlists.ensure_default()
+    assert library.list_songs(limit=10, playlist_id=default_pl.id) == []

@@ -177,7 +177,7 @@ async def add_song(pid: int, song_id: int, bili: BiliClient) -> dict:
     library.ensure_playlist_links()
     existing_links = library.list_playlist_links(playlist_id=target_pid, song_id=song_id)
     if existing_links or song.playlist_id == target_pid:
-        if not existing_links:
+        if not existing_links or not song.collected:
             library.add_song_to_playlist(song_id, target_pid, song.fav_folder_id)
         return {"moved": False, "added": False, "name": target.name}
 
