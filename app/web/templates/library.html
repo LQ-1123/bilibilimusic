@@ -161,6 +161,10 @@
           <svg aria-hidden="true"><use href="#i-infinity"/></svg>
           <span>电台</span>
         </button>
+        <button class="dt-act-ico dt-act-collect" id="dt-collect-album" type="button" onclick="toggleDetailAlbumCollect()" title="收藏专辑" aria-label="收藏专辑" aria-pressed="false" hidden>
+          <svg class="st-out" aria-hidden="true"><use href="#i-star-out"/></svg>
+          <svg class="st-fill" aria-hidden="true"><use href="#i-star"/></svg>
+        </button>
         <button class="dt-act-ico" type="button" onclick="shareDetail()" title="分享" aria-label="分享">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13M12 3l-4.5 4.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
         </button>
@@ -169,11 +173,6 @@
         </button>
       </div>
     </div>
-  </div>
-  <!-- v0.5.0：曲库按 B 站收藏夹口径，多 P「合集」容器也列出来 -->
-  <div class="sec" id="dt-collections" hidden>
-    <div class="sec-head"><h2>合集</h2><span class="hint">多分 P 视频 · 点开逐个收藏</span></div>
-    <div class="rack" id="dt-albums"></div>
   </div>
   <div class="list-head">
     <span style="text-align:center">#</span><span></span><span>标题</span><span>歌单</span><span>音质</span><span class="r">时长</span><span></span>

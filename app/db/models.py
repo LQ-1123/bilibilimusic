@@ -46,6 +46,7 @@ class Album(SQLModel, table=True):
     cover_url: str = ""
     total_pages: int = 0
     materialized_pages: int = 0
+    collected: bool = Field(default=True, index=True)
     created_at: datetime = Field(default_factory=utc_now)
 
 

@@ -50,10 +50,11 @@ class ImportService:
         self._tasks: dict[str, asyncio.Task] = {}
         self._prefav: dict[str, int] = {}  # bvid → 已在的曲库夹（同步拉取用，免重复收藏）
         self._task_playlist: dict[str, int] = {}  # 任务 → 目标歌单
+        self._task_album_collected: dict[str, bool] = {}  # 任务 → 是否顺带收藏整张合集
 
     # ---- 对外接口 ----
 
-    def submit(self, raw_text: str, playlist_id: int = 0) -> ImportTask:
+    def submit(self, raw_text: str, playlist_id: int = 0, *, album_collected: bool = True) -> ImportTask:
         task = ImportTask(
             id=uuid.uuid4().hex[:12],
             source_url=raw_text.strip()[:500],
@@ -65,6 +66,7 @@ class ImportService:
             session.refresh(task)
         if playlist_id:
             self._task_playlist[task.id] = playlist_id
+        self._task_album_collected[task.id] = album_collected
         self._tasks[task.id] = asyncio.create_task(self._run(task.id))
         return task
 
@@ -178,6 +180,7 @@ class ImportService:
             title = part_display_title(info.title, info.part_title or f"P{info.page}")
 
         playlist_id = self._task_playlist.pop(task_id, 0)
+        album_collected = self._task_album_collected.pop(task_id, True)
         if not playlist_id:
             playlist_id = playlists.ensure_default().id or 0
 
@@ -188,7 +191,8 @@ class ImportService:
             Album(kind="paged", source_bvid=info.bvid, title=info.title,
                   artist=info.artist, cover_url=info.cover_url,
                   total_pages=len(info.pages),
-                  materialized_pages=1 if lazy_pages else len(info.pages))
+                  materialized_pages=1 if lazy_pages else len(info.pages),
+                  collected=album_collected)
             if is_album and existing_album is None
             else None
         )
@@ -253,11 +257,14 @@ class ImportService:
         events.publish(context_mid(), "libraryChanged")  # SSE：前端免刷新即见
 
         # 入库即收藏进歌单对应的收藏夹（bilimusic-<歌单名>）：尽力而为，失败不影响曲库状态。
-        # 同步拉取的歌已在夹内（_prefav），只记录夹 id 不重复收藏。
+        # 同步拉取的歌已在夹内（_prefav），只记录夹 id 不重复收藏；
+        # 仅浏览未收藏的合集容器（album_collected=False）不自动推 B 站收藏。
         prefav = self._prefav.pop(info.bvid, 0)
         try:
             if prefav:
                 library.set_playlist_fav_folder(song.id, song.playlist_id or playlist_id, prefav)
+            elif is_album and not album_collected:
+                pass
             else:
                 await asyncio.sleep(random.uniform(0.3, 0.8))
                 await self._favorite(song)

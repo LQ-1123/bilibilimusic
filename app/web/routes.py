@@ -115,27 +115,21 @@ _HUES = [340, 14, 258, 44, 192, 130, 285, 210]
 
 
 def _playlist_cards() -> tuple[list[dict], int]:
-    """侧栏 + 海报架共用的歌单卡片数据（含每歌单曲目数 + 最新封面）。返回 (cards, 总条目数)。
+    """侧栏 + 海报架共用的歌单卡片数据（含每歌单曲目数 + 最新封面）。返回 (cards, 总曲目数)。
 
-    计数按「B 站收藏夹视频数」口径（v0.5.0）：每个多 P/系列合集容器 = 1 条，
-    其子作品不单独计；只计收藏单曲。这样「我的曲库 / 全部歌曲」数与 B 站收藏夹一致。
+    歌单只统计已收藏歌曲（含在合集里单独点星的单曲，不再把未点星或整张专辑混算进歌单）。
     """
     from app.api.routes import song_out
 
     pls = playlists.list_playlists()
     all_songs = library.list_songs(limit=10000)
-    singles = [s for s in all_songs if not s.album_id]  # 收藏单曲（不含合集容器内的子作品）
     links_by_song: dict[int, list[int]] = {}
     for lk in library.list_playlist_links():
         links_by_song.setdefault(lk.song_id, []).append(lk.playlist_id)
-    with new_session() as session:
-        album_count = session.exec(
-            select(func.count()).select_from(Album)
-        ).one() or 0
     counts: dict[int, int] = {}
     covers: dict[int, str] = {}  # 每歌单最新一首的封面（list_songs 新歌在前）
     newest_cover = ""
-    for s in singles:
+    for s in all_songs:
         pids = links_by_song.get(s.id or 0) or ([s.playlist_id] if s.playlist_id else [0])
         if s.playlist_id and s.playlist_id not in pids:
             pids = [s.playlist_id, *pids]
@@ -147,25 +141,24 @@ def _playlist_cards() -> tuple[list[dict], int]:
             if pid not in covers and url:
                 covers[pid] = url
     cards = [{
-        "id": 0, "name": "全部歌曲", "count": len(singles) + album_count,
-        "singles_count": len(singles), "albums_count": album_count,
+        "id": 0, "name": "全部歌曲", "count": len(all_songs),
+        "singles_count": len(all_songs), "albums_count": 0,
         "default": False, "hue": 340,
         "cover": covers.get(0, newest_cover),
     }]
     for i, p in enumerate(pls):
         singles_n = counts.get(p.id, 0)
-        albums_n = album_count if p.name == playlists.DEFAULT_NAME else 0
         cards.append({
             "id": p.id,
             "name": p.name,
-            "count": singles_n + albums_n,
+            "count": singles_n,
             "singles_count": singles_n,
-            "albums_count": albums_n,
+            "albums_count": 0,
             "default": p.name == playlists.DEFAULT_NAME,
             "hue": _HUES[i % len(_HUES)],
             "cover": covers.get(p.id, ""),
         })
-    return cards, len(singles) + album_count
+    return cards, len(all_songs)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -792,8 +785,7 @@ def albums_partial(request: Request):
     gate = _login_redirect(request)
     if gate:
         return gate
-    with new_session() as session:
-        albums = session.exec(select(Album).order_by(Album.created_at.desc())).all()
+    albums = library.list_albums(only_collected=True)
     cards = [{
         "id": a.id, "title": a.title, "artist": a.artist,
         "count_text": f"{a.total_pages} 个作品" if a.kind == "series" else f"{a.total_pages} 首",
@@ -961,7 +953,9 @@ async def web_collect_album(request: Request, bvid: str = Form(default="")) -> J
     album = library.get_album_by_source(bvid)
     if album is None:
         try:
-            request.state.importer.submit(f"https://www.bilibili.com/video/{bvid}", playlist_id=0)
+            request.state.importer.submit(
+                f"https://www.bilibili.com/video/{bvid}", playlist_id=0, album_collected=False
+            )
         except (ValueError, BiliApiError) as exc:
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
         for _ in range(40):  # 导入是异步任务：等容器出现，最多 ~20s
@@ -976,6 +970,7 @@ async def web_collect_album(request: Request, bvid: str = Form(default="")) -> J
         "albumId": album.id,
         "title": album.title,
         "totalPages": album.total_pages,
+        "collected": bool(album.collected),
     })
 
 

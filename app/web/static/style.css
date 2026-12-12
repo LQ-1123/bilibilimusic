@@ -1413,6 +1413,10 @@ html[data-theme="light"] .dt-acts .dt-act-radio:hover{background:rgba(232,74,127
 .dt-acts .dt-act-ico:hover{background:rgba(255,255,255,.12);color:var(--txt)}
 html[data-theme="light"] .dt-acts .dt-act-ico:hover{background:rgba(15,18,30,.09);color:var(--txt)}
 .dt-acts .dt-act-ico:active{transform:scale(.92)}
+.dt-acts .dt-act-collect .st-fill{display:none}
+.dt-acts .dt-act-collect.on .st-out{display:none}
+.dt-acts .dt-act-collect.on .st-fill{display:block}
+.dt-acts .dt-act-collect.on{color:var(--pink);background:var(--pink-tint);border-color:color-mix(in srgb,var(--pink) 30%,transparent)}
 .dt-acts .dt-act-danger:hover{background:rgba(255,69,96,.15);color:#ff4560}
 html[data-theme="light"] .dt-acts .dt-act-danger:hover{background:rgba(224,49,75,.11);color:#e0314b}
 

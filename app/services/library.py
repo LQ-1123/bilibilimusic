@@ -2,7 +2,7 @@
 
 from sqlmodel import or_, select
 
-from app.db.models import Album, PlaylistSong, Song
+from app.db.models import Album, PlaylistSong, Song, utc_now
 from app.db.session import new_session
 from app.storage.files import FileStore
 
@@ -26,6 +26,30 @@ def list_songs(
             kw = f"%{q.strip()}%"
             stmt = stmt.where(or_(Song.title.like(kw), Song.artist.like(kw)))
         return list(session.exec(stmt).all())
+
+
+def list_albums(only_collected: bool = True) -> list[Album]:
+    """列出专辑/合集容器；默认只返回已显式收藏的专辑（collected=True）。"""
+    with new_session() as session:
+        stmt = select(Album).order_by(Album.created_at.desc())  # type: ignore[attr-defined]
+        if only_collected:
+            stmt = stmt.where(Album.collected == True)  # noqa: E712
+        return list(session.exec(stmt).all())
+
+
+def set_album_collected(album_id: int, collected: bool) -> Album | None:
+    """设置专辑/合集自身的收藏状态（与内部单曲收藏相互独立）。"""
+    with new_session() as session:
+        album = session.get(Album, album_id)
+        if album is None:
+            return None
+        album.collected = collected
+        if collected:
+            album.created_at = utc_now()
+        session.add(album)
+        session.commit()
+        session.refresh(album)
+        return album
 
 
 def get_album_by_source(bvid: str) -> Album | None:
@@ -283,6 +307,7 @@ def collect_song(song_id: int, playlist_id: int = 0) -> Song | None:
         if song is None:
             return None
         song.collected = True
+        song.created_at = utc_now()
         if not song.playlist_id:
             song.playlist_id = playlist_id
         session.add(song)

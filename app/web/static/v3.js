@@ -1020,12 +1020,23 @@
     $("dt-songs").innerHTML = html;
     if (window.htmx) htmx.process($("dt-songs"));
   }
+  function setDetailAlbumCollected(isCollected) {
+    var btn = $("dt-collect-album");
+    if (!btn) return;
+    btn.classList.toggle("on", !!isCollected);
+    btn.setAttribute("aria-pressed", isCollected ? "true" : "false");
+    var label = isCollected ? "已收藏专辑（点击取消）" : "收藏整张专辑到资料库";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
   async function fillAlbumDetail(el) {
     var id = String(el.dataset.album), generation = ++albumDetailGeneration;
-    dtState = { kind: "album", id: id, name: el.dataset.name || "专辑" };
+    dtState = { kind: "album", id: id, name: el.dataset.name || "专辑", albumCollected: false };
     $("app").dataset.view = "detail";
     document.body.classList.add("in-detail");
     $("dt-delete-album").hidden = false;
+    var collectBtn = $("dt-collect-album");
+    if (collectBtn) collectBtn.hidden = true;
     $("dt-eyebrow").textContent = "专辑";
     $("dt-title").textContent = dtState.name;
     $("dt-crumb").textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + dtState.name;
@@ -1041,7 +1052,12 @@
       if (!isAlbumDetail(id, generation)) return;
       var isSeries = album.kind === "series";
       dtState.name = album.title; dtState.bvid = album.sourceBvid || album.bvid; dtState.albumKind = album.kind;
+      dtState.albumCollected = !!album.collected;
       dtState.shareUrl = album.shareUrl || "";  // #25：后端已拼好的真实 B 站链接（系列缺 mid 时为空）
+      if (collectBtn) {
+        collectBtn.hidden = false;
+        setDetailAlbumCollected(dtState.albumCollected);
+      }
       $("dt-title").textContent = album.title;
       $("dt-crumb").textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + album.title;
       $("dt-eyebrow").textContent = isSeries ? "合集" : "专辑";
@@ -1088,8 +1104,37 @@
     } catch (error) { window.__toast(error.message); }
   };
 
+  window.toggleDetailAlbumCollect = async function () {
+    if (dtState.kind !== "album") return;
+    var id = dtState.id, generation = albumDetailGeneration;
+    var next = !dtState.albumCollected;
+    var btn = $("dt-collect-album");
+    if (btn) btn.disabled = true;
+    try {
+      var response = await fetch(
+        "/api/albums/" + encodeURIComponent(id) + (next ? "/collect" : "/uncollect"),
+        { method: "POST" }
+      );
+      if (!response.ok) throw new Error("操作失败，请重试");
+      var data = await response.json();
+      if (!isAlbumDetail(id, generation)) return;
+      dtState.albumCollected = !!(data && data.album ? data.album.collected : next);
+      setDetailAlbumCollected(dtState.albumCollected);
+      window.__toast && window.__toast(
+        dtState.albumCollected ? "已收藏到资料库 › 专辑" : "已从专辑栏移除（单曲收藏保留）"
+      );
+      if (window.htmx) htmx.trigger(document.body, "refreshSongs");
+    } catch (error) {
+      window.__toast && window.__toast((error && error.message) || "操作失败，请重试");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
   function fillUserDetail(el) {
     $("dt-delete-album").hidden = true;
+    var collectBtn = $("dt-collect-album");
+    if (collectBtn) collectBtn.hidden = true;
     document.querySelector("#dt-hero .dt-cvr").classList.remove("album-cover");
     var d = el.dataset;
     dtState = { kind: "user", id: d.pl, name: d.name, hue: d.hue || 340 };
@@ -1102,15 +1147,8 @@
       d.default === "1" ? "MAIN · 默认歌单 · bilimusic 夹" : "PLAYLIST · bilimusic-" + d.name + " 夹";
     document.getElementById("dt-title").textContent = d.name;
     var metaEl = document.getElementById("dt-meta");
-    var singles = Number(d.singles), albums = Number(d.albums);
-    if (!isNaN(singles) && !isNaN(albums) && albums > 0) {
-      metaEl.innerHTML =
-        "<b>" + escapeHtml(singles) + " 首单曲</b><span>·</span><span>" +
-        escapeHtml(albums) + " 个合集</span><span>·</span><span>已同步 B 站收藏夹</span>";
-    } else {
-      metaEl.innerHTML =
-        "<b>" + escapeHtml(d.count) + " 首</b><span>·</span><span>已同步 B 站收藏夹</span>";
-    }
+    metaEl.innerHTML =
+      "<b>" + escapeHtml(d.count) + " 首</b><span>·</span><span>已同步 B 站收藏夹</span>";
     document.getElementById("dt-crumb").textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + d.name;
     // 封面：取歌单内真实视频封面做艺术化拼贴（无封面/请求失败回退渐变底）
     var cvr0 = document.querySelector("#dt-hero .dt-cvr");
@@ -1130,19 +1168,6 @@
         target: "#dt-songs",
         swap: "innerHTML",
       });
-    }
-    // v0.5.0：曲库（全部歌曲 / 我的曲库默认歌单）按 B 站收藏夹口径，
-    // 列表里也把多 P「合集」容器列出来（否则计数对上了、内容对不上）
-    var collBox = document.getElementById("dt-collections");
-    if (collBox) {
-      var isCollection = d.pl === "0" || d.default === "1";
-      collBox.hidden = !isCollection;
-      if (isCollection && window.htmx) {
-        htmx.ajax("GET", "/partials/albums", { target: "#dt-albums", swap: "innerHTML" });
-      } else {
-        var dtAlbums = document.getElementById("dt-albums");
-        if (dtAlbums) dtAlbums.innerHTML = "";
-      }
     }
     if (mainEl) mainEl.scrollTop = 0;
     if (window.__clearMobileCompact) window.__clearMobileCompact();
@@ -1167,6 +1192,8 @@
 
   function fillRecDetail(el, autoplay) {
     $("dt-delete-album").hidden = true;
+    var collectBtn = $("dt-collect-album");
+    if (collectBtn) collectBtn.hidden = true;
     document.querySelector("#dt-hero .dt-cvr").classList.remove("album-cover");
     var d = el.dataset;
     dtState = { kind: "rec", id: "rec:" + d.rgenre, name: d.name, hue: d.hue || 340 };
@@ -2220,7 +2247,9 @@
       .then(function (res) {
         if (!res.ok || !res.d.ok) throw new Error((res.d && res.d.error) || "收藏失败");
         card.dataset.albumId = String(res.d.albumId);
-        window.__toast && window.__toast("已收藏为合集 · 点开逐个收藏");
+        if (!res.d.collected && window.__toast) {
+          window.__toast("已展开合集 · 可收藏整张专辑或单曲");
+        }
         if (window.htmx) htmx.trigger(document.body, "refreshSongs");
         open(res.d.albumId, res.d.title);
       })

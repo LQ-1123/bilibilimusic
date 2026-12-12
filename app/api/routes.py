@@ -235,14 +235,14 @@ def _album_out(album: Album) -> dict:
             "mid": album.mid,
             "title": album.title, "artist": album.artist, "coverUrl": https_media_url(album.cover_url),
             "totalPages": album.total_pages, "materializedPages": album.materialized_pages,
+            "collected": bool(album.collected),
             # #25：分享链接随容器一起下发（系列缺 mid 时为空串，前端再走 share-link 懒回填）
             "shareUrl": album_share_url(album.kind, album.source_bvid, album.mid)}
 
 
 @router.get("/albums")
 def list_albums() -> dict:
-    with new_session() as session:
-        return {"albums": [_album_out(a) for a in session.exec(select(Album).order_by(Album.created_at.desc())).all()]}
+    return {"albums": [_album_out(a) for a in library.list_albums(only_collected=True)]}
 
 
 @router.get("/albums/{album_id}")
@@ -406,6 +406,32 @@ async def _purge_album(album_id: int, request: Request) -> None:
         session.commit()
 
 
+@router.post("/albums/{album_id}/collect")
+async def collect_album_api(album_id: int, request: Request) -> dict:
+    """显式收藏整张专辑/合集到「资料库 › 专辑」（不影响内部单曲的独立收藏状态）。"""
+    album = library.set_album_collected(album_id, True)
+    if album is None:
+        raise HTTPException(status_code=404, detail="专辑不存在")
+    importer = getattr(request.state, "importer", None)
+    if importer is not None and album.kind == "paged" and not library.find_fav_folder_by_bvid(album.source_bvid):
+        with new_session() as session:
+            first_song = session.exec(
+                select(Song).where(Song.album_id == album_id).order_by(Song.track_no)  # type: ignore[attr-defined]
+            ).first()
+        if first_song is not None and first_song.id is not None:
+            asyncio.create_task(importer.favorite_series_song(first_song.id))
+    return {"ok": True, "album": _album_out(album)}
+
+
+@router.post("/albums/{album_id}/uncollect")
+def uncollect_album_api(album_id: int) -> dict:
+    """从「资料库 › 专辑」移除专辑（保留用户在里面单独点星收藏过的单曲）。"""
+    album = library.set_album_collected(album_id, False)
+    if album is None:
+        raise HTTPException(status_code=404, detail="专辑不存在")
+    return {"ok": True, "album": _album_out(album)}
+
+
 @router.delete("/albums/{album_id}")
 async def delete_album(album_id: int, request: Request) -> dict:
     await _purge_album(album_id, request)
@@ -552,8 +578,12 @@ async def collect_song_api(song_id: int, request: Request, playlist_id: int = 0)
     if song is None:
         raise HTTPException(status_code=404, detail="歌曲不存在")
     album = _album_of(song)
-    if album is not None and album.kind == "series":
-        asyncio.create_task(request.state.importer.favorite_series_song(song_id))
+    importer = getattr(request.state, "importer", None)
+    if importer is not None and album is not None and (
+        album.kind == "series"
+        or (album.kind == "paged" and not library.find_fav_folder_by_bvid(song.bvid))
+    ):
+        asyncio.create_task(importer.favorite_series_song(song_id))
     return {"ok": True, "song": song_out(song)}
 
 

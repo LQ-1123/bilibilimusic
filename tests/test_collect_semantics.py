@@ -158,3 +158,88 @@ def test_uncollect_series_keeps_container_and_rows_return_to_catalog(db_env):
     assert rows["BVb"] is True   # 合集其余作品不受影响
     with dbs.new_session() as session:
         assert session.get(Album, target.album_id) is not None  # 容器保留
+
+
+def test_single_track_collect_in_uncollected_album_stays_independent(db_env):
+    """合集单曲收藏只进曲库与歌单计数并置顶，不连带把未收藏合集塞进专辑栏。"""
+    from datetime import datetime, timedelta, timezone
+    from app.web.routes import _playlist_cards
+
+    playlists.ensure_default()
+    old_time = datetime.now(timezone.utc) - timedelta(days=5)
+    with dbs.new_session() as session:
+        album = Album(kind="paged", source_bvid="BVbrowse", title="萧亚轩合集",
+                      artist="UP", cover_url="", total_pages=2, materialized_pages=2,
+                      collected=False, created_at=old_time)
+        session.add(album)
+        session.flush()
+        session.add(Song(bvid="BVsingle0", aid=10, cid=100, title="较早单曲", artist="UP",
+                         duration=180, audio_path="", cover_path="", source_url="",
+                         playlist_id=1, album_id=0, collected=True, created_at=old_time + timedelta(days=1)))
+        session.add(Song(bvid="BVbrowse", aid=11, cid=101, title="突然想起你", artist="萧亚轩",
+                         duration=220, audio_path="", cover_path="", source_url="",
+                         playlist_id=0, album_id=album.id or 0, track_no=1,
+                         collected=False, created_at=old_time))
+        session.commit()
+        target = session.exec(select(Song).where(Song.cid == 101)).first()
+
+    res = asyncio.run(routes.collect_song_api(target.id, _request(_Bili(), None)))
+    assert res["ok"] is True
+
+    songs = library.list_songs(limit=10)
+    assert [s.title for s in songs] == ["突然想起你", "较早单曲"]  # 点星单曲浮到最前
+    assert library.list_albums(only_collected=True) == []  # 合集本身未收藏，不出现在专辑栏
+
+    cards, total = _playlist_cards()
+    assert total == 2
+    by_name = {c["name"]: c["count"] for c in cards}
+    assert by_name["我的曲库"] == 2
+
+
+def test_album_collect_and_uncollect_preserve_starred_singles(db_env):
+    """合集显式收藏进专辑栏，取消专辑收藏时保留内部已点星的单曲。"""
+    with dbs.new_session() as session:
+        album = Album(kind="paged", source_bvid="BVcolAlb", title="测试专辑",
+                      artist="UP", cover_url="", total_pages=2, materialized_pages=2,
+                      collected=False)
+        session.add(album)
+        session.flush()
+        session.add(Song(bvid="BVcolAlb", aid=12, cid=201, title="精选单曲", artist="UP",
+                         duration=200, audio_path="", cover_path="", source_url="",
+                         playlist_id=1, album_id=album.id or 0, track_no=1, collected=True))
+        session.commit()
+        album_id = album.id
+
+    res_on = asyncio.run(routes.collect_album_api(album_id, _request(_Bili(), None)))
+    assert res_on["ok"] is True
+    assert res_on["album"]["collected"] is True
+    assert [a.id for a in library.list_albums(only_collected=True)] == [album_id]
+
+    res_off = routes.uncollect_album_api(album_id)
+    assert res_off["ok"] is True
+    assert res_off["album"]["collected"] is False
+    assert library.list_albums(only_collected=True) == []
+    assert [s.title for s in library.list_songs(limit=10)] == ["精选单曲"]
+
+
+def test_legacy_album_table_migrates_collected_default_one(tmp_path):
+    """存量库迁移：老 album 表补 collected 列并默认设为 1，保留已有专辑。"""
+    from sqlalchemy import create_engine
+    from sqlmodel import Session
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'legacy_album.db'}")
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "CREATE TABLE album (id INTEGER PRIMARY KEY, kind VARCHAR, source_bvid VARCHAR, "
+            "title VARCHAR, artist VARCHAR, cover_url VARCHAR, total_pages INTEGER, "
+            "materialized_pages INTEGER, created_at DATETIME)"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO album VALUES (1, 'paged', 'BVold1', '老专辑', 'UP', '', 3, 3, '2026-09-08 00:00:00')"
+        )
+    dbs._init_engine(engine)
+    with Session(engine) as session:
+        row = session.get(Album, 1)
+        assert row is not None
+        assert row.collected is True
+    engine.dispose()
