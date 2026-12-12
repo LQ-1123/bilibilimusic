@@ -2643,3 +2643,206 @@ body.q-dragging .q-scroll,body.q-dragging #q-drawer .q-body{touch-action:none}
     }
   }
 }
+
+/* ---------- 桌面端工作室级 Apple 重塑（≥ 901px · macOS 26 Apple Music / Liquid Glass） ---------- */
+@media (min-width:901px){
+  :root,html[data-theme="dark"]{
+    --bg:#0D0D10;--bg2:#151519;--card:#18181D;--card2:#222228;--raise:#2B2B33;
+    --stroke:rgba(255,255,255,.085);--stroke2:rgba(255,255,255,.16);
+    --d-glass-bg:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.025) 100%),rgba(24,24,29,.76);
+    --d-glass-edge:rgba(255,255,255,.16);
+    --d-glass-shadow:0 18px 46px rgba(0,0,0,.52),0 3px 10px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.05);
+  }
+  html[data-theme="light"]{
+    --bg:#FFFFFF;--bg2:#F5F5F7;--card:#F5F5F7;--card2:#EAEAEF;--raise:#E2E2E8;
+    --stroke:rgba(15,18,30,.08);--stroke2:rgba(15,18,30,.14);
+    --d-glass-bg:linear-gradient(180deg,rgba(255,255,255,.92) 0%,rgba(246,247,251,.78) 100%);
+    --d-glass-edge:rgba(255,255,255,.96);
+    --d-glass-shadow:0 14px 36px rgba(15,18,30,.11),0 2px 8px rgba(15,18,30,.05),inset 0 1px 0 rgba(255,255,255,.98),inset 0 -1px 0 rgba(15,18,30,.04);
+  }
+
+  /* 1. macOS 26 半透明侧栏与右队列抽屉 */
+  .sidebar{
+    background:linear-gradient(180deg,rgba(255,255,255,.06) 0%,transparent 28%),rgba(22,22,27,.72);
+    backdrop-filter:blur(56px) saturate(1.7);-webkit-backdrop-filter:blur(56px) saturate(1.7);
+    border-right:1px solid var(--stroke);
+  }
+  html[data-theme="light"] .sidebar{
+    background:linear-gradient(180deg,rgba(255,255,255,.55) 0%,transparent 32%),rgba(242,243,247,.78);
+    border-right:1px solid var(--stroke);
+  }
+  .side-item,.sidebar .side-pl{border-radius:10px}
+  .side-item.on,.sidebar .side-pl.is-current{
+    background:rgba(255,255,255,.11);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+    font-weight:600;
+  }
+  html[data-theme="light"] .side-item.on,
+  html[data-theme="light"] .sidebar .side-pl.is-current{
+    background:rgba(15,18,30,.075);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.72);
+    font-weight:600;
+  }
+  .side-sec .lb{font-size:11.5px;letter-spacing:.04em}
+  .su-row{border-radius:10px}
+  .user-pop{
+    border-radius:18px;corner-shape:superellipse(2);
+    background:var(--d-glass-bg);border-color:var(--d-glass-edge);
+    box-shadow:var(--d-glass-shadow);
+    backdrop-filter:blur(32px) saturate(1.8);-webkit-backdrop-filter:blur(32px) saturate(1.8);
+  }
+  #q-drawer{border-left:1px solid var(--stroke)}
+  .qd-title{font-size:17px;font-weight:700;letter-spacing:-.02em}
+  #q-drawer .q-pill{
+    border:1px solid rgba(255,255,255,.12);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  html[data-theme="light"] #q-drawer .q-pill{
+    border-color:rgba(15,18,30,.08);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.85);
+  }
+
+  /* 2. 悬浮顶栏搜索胶囊与主题按钮（外容器柔和聚焦，绝无内层矩形框） */
+  .topbar{
+    padding:18px 2px 14px;
+    background:linear-gradient(180deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 82%,transparent) 58%,transparent 100%);
+  }
+  .tb-search{
+    height:42px;
+    background:var(--d-glass-bg);border:1px solid var(--d-glass-edge);
+    box-shadow:var(--d-glass-shadow);
+    -webkit-backdrop-filter:blur(28px) saturate(1.7);backdrop-filter:blur(28px) saturate(1.7);
+  }
+  .tb-search:focus-within{
+    border-color:color-mix(in srgb,var(--pink) 55%,transparent);
+    box-shadow:0 0 0 3px var(--pink-tint),var(--d-glass-shadow);
+    outline:none;
+  }
+  #theme-toggle{
+    width:38px;height:38px;top:39px;
+    background:var(--d-glass-bg);border:1px solid var(--d-glass-edge);
+    box-shadow:var(--d-glass-shadow);
+    -webkit-backdrop-filter:blur(28px) saturate(1.7);backdrop-filter:blur(28px) saturate(1.7);
+  }
+
+  /* 3. Liquid Glass 悬浮播放胶囊 */
+  #player-bar{
+    min-height:66px;padding:8px 20px;bottom:20px;
+    background:var(--d-glass-bg);border:1px solid var(--d-glass-edge);
+    box-shadow:var(--d-glass-shadow);
+    -webkit-backdrop-filter:blur(34px) saturate(1.85);backdrop-filter:blur(34px) saturate(1.85);
+  }
+  #player-cover{width:44px;height:44px;border-radius:10px;box-shadow:0 6px 16px rgba(0,0,0,.32)}
+  .p-meta{gap:14px}
+  #player-title{font-size:14px;font-weight:600;letter-spacing:-.01em}
+  #player-artist{font-size:12px;margin-top:1px}
+  .p-ctl button{width:34px;height:34px;border-radius:10px}
+  .p-ctl .big{width:40px;height:40px}
+  .p-acts button{width:36px;height:36px;border-radius:10px}
+  .vol{
+    background:var(--d-glass-bg);border-color:var(--d-glass-edge);box-shadow:var(--d-glass-shadow);
+    -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
+  }
+
+  /* 4. 桌面端编辑级内容留白与卡片层次 */
+  .app .main{padding:0 36px 140px calc(var(--side) + 36px)}
+  .hero,.rack,.dc-track,.dt-hero{
+    margin-left:calc(-1 * (var(--side) + 36px));margin-right:-36px;
+    padding-left:calc(var(--side) + 36px);padding-right:36px;
+  }
+  .rack,.dc-track{scroll-padding-left:calc(var(--side) + 36px)}
+  .sec{margin-top:38px}
+  .sec-head{margin-bottom:16px}
+  .sec-head h2{font-size:23px;font-weight:700;letter-spacing:-.025em}
+  .sec-head .hint{font-size:13px}
+
+  .poster.mix-poster{
+    width:286px;aspect-ratio:4 / 3.35;border-radius:20px;corner-shape:superellipse(2);border:none;
+    box-shadow:0 16px 36px rgba(0,0,0,.40),inset 0 0 0 .5px rgba(255,255,255,.15);
+    transition:transform .24s var(--ease-apple),box-shadow .24s ease;
+  }
+  html[data-theme="light"] .poster.mix-poster{
+    box-shadow:0 14px 30px rgba(15,18,30,.12),inset 0 0 0 .5px rgba(15,18,30,.06);
+  }
+  .poster.mix-poster:hover{transform:translateY(-4px)}
+  .mix-scrim{
+    background:linear-gradient(180deg,rgba(0,0,0,.04) 0%,rgba(0,0,0,.20) 44%,rgba(6,8,14,.90) 100%);
+  }
+  .mix-overlay{padding:18px}
+  .mix-kicker{font-size:11px;letter-spacing:.09em}
+  .mix-t1{font-size:21px;font-weight:800;letter-spacing:-.022em;line-height:1.18}
+  .mix-t2{font-size:12.5px}
+
+  /* 每日精选行（50px 封面 + 严格对齐的内缩分割线） */
+  .drow{min-height:64px;padding:7px 8px;gap:12px;border-radius:12px;transition:background .16s var(--ease-apple)}
+  .drow+.drow::before{left:102px;right:8px;height:.5px}
+  .drow:hover+.drow::before,.drow:hover::before{opacity:0}
+  .drow .im{width:50px;height:50px;border-radius:10px;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+  .drow .t1{font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+  .drow .t2{font-size:12.5px;margin-top:3px}
+  .poster.album-card{width:192px}
+  .poster.album-card .alb-t1{font-size:14px}
+
+  /* 5. 桌面详情页 Hero 与曲目表（列宽严格锁定，封面与标题 16px 净距，操作键零裁切） */
+  .dt-hero{padding-top:24px;padding-bottom:32px;gap:32px}
+  .dt-hero .dt-cvr{
+    width:224px;height:224px;border-radius:20px;corner-shape:superellipse(2);
+    box-shadow:0 24px 56px rgba(0,0,0,.44);
+  }
+  html[data-theme="light"] .dt-hero .dt-cvr{
+    box-shadow:0 20px 44px rgba(15,18,30,.15);
+  }
+  .dt-title{font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.12}
+  .dt-meta{font-size:13.5px}
+  .dt-acts .dt-act{height:44px;border-radius:14px;font-size:14.5px}
+  .dt-acts .dt-act-ico{
+    width:44px;height:44px;background:var(--card);border:.5px solid var(--stroke);
+  }
+
+  .list-head{
+    grid-template-columns:30px 48px minmax(0,1fr) 112px 56px 52px 124px;gap:16px;padding:0 12px 10px;
+  }
+  .trk{
+    grid-template-columns:30px 48px minmax(0,1fr) 112px 56px 52px 124px;gap:16px;
+    min-height:64px;padding:8px 12px;border-radius:12px;position:relative;
+    transition:background .16s var(--ease-apple);
+  }
+  .trk+.trk::before{
+    content:"";position:absolute;top:0;left:122px;right:12px;height:.5px;background:var(--stroke);
+  }
+  .trk:hover+.trk::before,.trk:hover::before{opacity:0}
+  .trk .im{width:48px;height:48px;border-radius:9px;box-shadow:0 3px 10px rgba(0,0,0,.18)}
+  .trk .tt .t1{font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+  .trk .tt .t2{font-size:12.5px;margin-top:3px}
+  .list-head-mini{grid-template-columns:48px minmax(0,1fr) 124px;gap:14px}
+  .trk.trk-mini{grid-template-columns:48px minmax(0,1fr) 124px;gap:14px;min-height:62px;padding:8px 12px}
+  .trk.trk-mini+.trk.trk-mini::before{left:74px}
+
+  /* 6. 回顾页、UP 主页、全屏播放页细节 */
+  .hv-card-box{border-radius:20px;padding:20px 22px;border:.5px solid var(--stroke)}
+  .hv-num{font-size:52px;font-weight:800;letter-spacing:-.04em}
+  .upv-row{border-radius:11px;padding:8px 12px}
+  #lyrics-cover{
+    border-radius:18px;
+    transition:transform .48s var(--ease-apple),box-shadow .48s ease;
+  }
+  body:not(.playing) #lyrics-cover{
+    transform:scale(.88);box-shadow:0 14px 36px rgba(0,0,0,.35);
+  }
+  #btn-lyrics-close{
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .poster.mix-poster,#lyrics-cover,.drow,.trk{transition:none !important}
+    .poster.mix-poster:hover{transform:none}
+    body:not(.playing) #lyrics-cover{transform:none}
+  }
+  @media (prefers-reduced-transparency:reduce), (prefers-contrast:more){
+    .sidebar,.tb-search,#theme-toggle,#player-bar,.user-pop,.vol{
+      background:var(--bg2) !important;
+      -webkit-backdrop-filter:none !important;backdrop-filter:none !important;
+    }
+  }
+}
