@@ -485,7 +485,7 @@ html[data-theme="light"] .sidebar{
 .su-row{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:6px 8px;border-radius:7px;
   transition:background .16s;text-align:left}
 .su-row:hover,.side-user.pop-open .su-row{background:var(--sidebar-hover)}
-.su-more{width:14px;height:14px;margin-left:auto;flex:none;color:var(--sidebar-label);opacity:.6;transition:transform .2s}
+.su-more{width:14px;height:14px;margin-left:auto;flex:none;color:var(--sidebar-label);opacity:.6;transform:rotate(-90deg);transition:transform .22s var(--ease-apple)}
 .side-user.pop-open .su-more{transform:rotate(90deg)}
 .side-user .ava{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:500;font-size:13px;
   object-fit:cover;background:var(--sidebar-avatar)}
