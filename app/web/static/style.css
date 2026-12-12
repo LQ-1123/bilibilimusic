@@ -2398,9 +2398,10 @@ body.q-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 body.q-dragging .q-scroll,body.q-dragging #q-drawer .q-body{touch-action:none}
 
 /* ---------- Apple 设计语言工艺增强（Windows & Android 通用） ---------- */
-:is(button,a,input,[tabindex]):focus-visible{
+:is(button,a,[tabindex]):focus-visible{
   outline:2px solid var(--pink);outline-offset:2px;
 }
+.tb-search input:focus-visible,.mlib-search input:focus-visible{outline:none}
 .side-pl .cnt,.upv-row .cnt,.trk .n,.drow .n{font-variant-numeric:tabular-nums}
 .tb-cir:active,.p-ctl button:active,.p-acts button:active,.btn-share:active,.sd-go:active{
   transform:scale(.96);
