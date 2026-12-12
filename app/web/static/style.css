@@ -2588,9 +2588,9 @@ body.q-dragging .q-scroll,body.q-dragging #q-drawer .q-body{touch-action:none}
   .dt-acts .dt-act-ico{
     width:48px;height:48px;background:var(--card);border:.5px solid var(--stroke);
   }
-  .trk{min-height:64px;position:relative}
+  .trk{grid-template-columns:48px minmax(0,1fr) auto;gap:14px;min-height:66px;padding:9px 4px;position:relative}
   .trk .im{width:48px;height:48px;border-radius:9px}
-  .trk+.trk::before{content:"";position:absolute;top:0;left:62px;right:4px;height:.5px;background:var(--stroke)}
+  .trk+.trk::before{content:"";position:absolute;top:0;left:66px;right:4px;height:.5px;background:var(--stroke)}
 
   /* 7. 全屏播放页 & 队列：iOS Sheet 抓手 + 暂停缩封动效 */
   #lyrics-panel::after{
