@@ -1,6 +1,6 @@
 [package]
 name = "bilimusic"
-version = "2.7.0"
+version = "2.8.0"
 description = "BiliMusic desktop player"
 edition = "2021"
 

@@ -1,3 +1,17 @@
+## BiliMusic v2.8.0: Apple 设计语言双端重塑与单曲/专辑双轨收藏 / Apple Design Studio Redesign & Independent Single/Album Collection
+
+本次更新为 **v2.8.0（Android `versionCode 23`）**，基于 Apple Human Interface Guidelines (HIG) 完成移动端与桌面端工作室级视觉重塑，并重构合集/单曲独立收藏模型：
+
+- **双端 Apple Music / Liquid Glass 视觉重塑**：
+  - **移动端（`≤ 900px`）**：OLED 纯黑深色与通透浅白双基底、34px 大标题页首、竖向编辑海报卡、iOS 26 折射玻璃悬浮底座与激活态玻璃胶囊、资料库粉图标与居中大封面详情页、全屏播放页顶部抓手与暂停缩封动效，并同步修复曲目行 `48px` 封面与标题间距。 / Mobile studio redesign with OLED dark / luminous light surfaces, Large Title headers, editorial vertical posters, iOS 26 Liquid Glass dock & active tab pill, centered album hero, and dynamic paused artwork scale.
+  - **桌面端（`≥ 901px`）**：macOS 26 半透明毛玻璃侧栏与右队列抽屉、悬浮折射玻璃搜索胶囊与播放岛、编辑级留白与 `50px` 每日精选行、`224px` 详情大封面与严格对齐的 `48px` 曲目表、macOS 风格细柱滚动条、全屏播放页动态封面，以及朝上展开的侧栏账号箭头方向修正。 / Desktop studio redesign with translucent macOS 26 sidebar & queue drawer, Liquid Glass search & player island, editorial spacing, aligned 48px track table, subtle overlay scrollbars, and upward-pointing account chevron.
+- **单曲 / 专辑双轨独立收藏模型**：彻底移除歌单与专辑详情页残留的「合集」栏（`#dt-collections`）；为专辑新增独立收藏状态与详情页星标按钮（`#dt-collect-album`），单曲点星直接置顶进「我的曲库」并计入歌单总数，不再连带将未收藏合集塞入「专辑」栏；取消专辑收藏时保留内部已点星的单曲。 / Decoupled album vs. single-track collection with dedicated `#dt-collect-album` button, removed leaked `#dt-collections` shelf, and floated starred album tracks to the top of playlists.
+- **「加入歌单（`≡+`）」全量常驻**：专辑页未点星曲目与「B站热歌榜」等推荐歌单行现均常驻显示 `≡+` 按钮，无需先点收藏即可直接加入任意歌单。 / Made the `≡+` add-to-playlist button permanently visible on album and recommendation rows without requiring prior starring.
+- **无障碍与桌面快捷交互**：全面提升深浅色三级文本与品牌粉实心按钮对比度至 WCAG 2.1 `≥ 4.5:1`，移除搜索框内层焦点矩形框，补全 `aria-label` 与 `prefers-contrast: more` 回退，并新增 `Ctrl/Cmd+F` 搜索、`Ctrl/Cmd+←/→` 切歌与 `Esc` 收起弹层快捷键。 / Upgraded WCAG 2.1 contrast (`≥ 4.5:1`), removed inner focus box on search inputs, added `prefers-contrast: more`, ARIA labels, and desktop keyboard shortcuts.
+- **安装包**：Android APK（`versionCode 23`）、Windows x64 EXE、macOS Apple Silicon 和 Intel DMG，附 SHA-256 校验文件。 / Android, Windows x64, and macOS Apple Silicon and Intel installers with SHA-256 checksums.
+
+---
+
 ## BiliMusic v2.7.0: 下一首播放、队列拖拽排序与原生硬件加速开屏 / Play Next, Queue Reordering & Native Splash
 
 本次更新为 **v2.7.0（Android `versionCode 22`）**，带来「下一首播放」与队列拖拽排序、重构 Android 原生硬件加速开屏并精简锁屏架构、彻底修复头像弹层闪回，并重写双语文档与实机界面截图：

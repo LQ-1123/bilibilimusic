@@ -8,7 +8,7 @@
 <h1 align="center">BiliMusic</h1>
 <p align="center">Your personal cross-device player for music on Bilibili.</p>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
-<p align="center"><code>v2.7.0</code> · macOS · Windows · Android · FastAPI + Tauri 2 + Chaquopy</p>
+<p align="center"><code>v2.8.0</code> · macOS · Windows · Android · FastAPI + Tauri 2 + Chaquopy</p>
 
 BiliMusic is a personal cross-device music player powered by Bilibili. Search, discovery, multi-playlist sync, play-next queuing, drag-to-reorder queues, listening recap reports, and LAN cross-device streaming all live inside a clean Smoked Mica interface. Built on FastAPI + SQLite with server-rendered templates — no frontend build step required. (The in-app UI is in Simplified Chinese.)
 
