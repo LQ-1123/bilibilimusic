@@ -13,14 +13,14 @@
   if(!t&&window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)t="light";
   document.documentElement.dataset.theme=t||"dark";})();
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=319">
+  <link rel="stylesheet" href="/static/style.css?v=320">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/ticker.js?v=4" defer></script>
   <script src="/static/share.js?v=1" defer></script>
   <script src="/static/play_route.js?v=1" defer></script>
   <script src="/static/app.js?v=141" defer></script>
   <script src="/static/export.js?v=8" defer></script>
-  <script src="/static/v3.js?v=152" defer></script>
+  <script src="/static/v3.js?v=153" defer></script>
   <script src="/static/session-sync.js?v=32" defer></script>
   <script src="/static/back-stack.js?v=13" defer></script>
 </head>
@@ -87,9 +87,9 @@
         <button id="search-back" type="button" class="m-search-back" title="返回" aria-label="退出搜索输入"><svg aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
         <svg class="tb-search-ico"><use href="#i-search"/></svg>
         <input id="search" type="text" name="q" placeholder="搜索曲库 / B 站" autocomplete="off" inputmode="search" enterkeyhint="search">
-        <button id="search-close" type="button" class="tb-cir" title="关闭搜索">✕</button>
+        <button id="search-close" type="button" class="tb-cir" title="关闭搜索" aria-label="关闭搜索">✕</button>
       </div>
-      <button id="theme-toggle" class="tb-cir" type="button" onclick="toggleTheme()" title="切换深色 / 浅色">
+      <button id="theme-toggle" class="tb-cir" type="button" onclick="toggleTheme()" title="切换深色 / 浅色" aria-label="切换深色或浅色外观">
         <svg class="t-moon"><use href="#i-moon"/></svg>
         <svg class="t-sun"><use href="#i-sun"/></svg>
       </button>
@@ -226,7 +226,7 @@
       <button id="btn-lyrics" type="button" title="歌词" aria-label="歌词"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-7l-5 3v-3a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 8h4v4l-2 3H7l2-3H7zm6 0h4v4l-2 3h-2l2-3h-2z" fill="currentColor"/></svg></button>
       <button id="btn-queue" type="button" title="播放队列" aria-label="播放队列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><g fill="currentColor"><circle cx="3" cy="5" r="1.5"/><circle cx="3" cy="12" r="1.5"/><circle cx="3" cy="19" r="1.5"/></g></svg></button>
       <span class="volhost">
-        <button type="button" title="音量"><svg><use href="#i-vol"/></svg></button>
+        <button type="button" title="音量" aria-label="调节音量"><svg aria-hidden="true"><use href="#i-vol"/></svg></button>
         <span class="vol"><input id="vol" type="range" min="0" max="100" value="100" aria-label="音量"></span>
       </span>
     </div>
@@ -307,11 +307,11 @@
       <!-- 控制行：随机 / 上一首 / 播放 / 下一首 / 循环——随机与循环贴在三大键两侧，不再单占一行 -->
       <div class="ly-ctl">
         <button id="ly-shuffle" type="button" title="随机播放" aria-label="随机播放"><svg aria-hidden="true"><use href="#i-shuf"/></svg></button>
-        <button id="ly-prev" type="button" title="上一首"><svg><use href="#a-prev"/></svg></button>
-        <button id="ly-toggle" type="button" class="big" title="播放/暂停">
-          <svg class="i-play"><use href="#a-play"/></svg><svg class="i-pause"><use href="#a-pause"/></svg>
+        <button id="ly-prev" type="button" title="上一首" aria-label="上一首"><svg aria-hidden="true"><use href="#a-prev"/></svg></button>
+        <button id="ly-toggle" type="button" class="big" title="播放/暂停" aria-label="播放或暂停">
+          <svg class="i-play" aria-hidden="true"><use href="#a-play"/></svg><svg class="i-pause" aria-hidden="true"><use href="#a-pause"/></svg>
         </button>
-        <button id="ly-next" type="button" title="下一首"><svg><use href="#a-next"/></svg></button>
+        <button id="ly-next" type="button" title="下一首" aria-label="下一首"><svg aria-hidden="true"><use href="#a-next"/></svg></button>
         <button id="ly-mode" type="button" title="循环：关" aria-label="循环模式"><svg aria-hidden="true"><use href="#i-rep"/></svg></button>
       </div>
       <!-- 底行只剩手机需要的两颗（歌词气泡 / 播放列表）：手机端播放条收起了操作键，
@@ -328,7 +328,7 @@
   <aside id="q-drawer">
     <div class="qd-head">
       <div class="qd-title">播放队列</div>
-      <button class="qd-close" id="q-drawer-close" type="button" title="收起播放队列">✕</button>
+      <button class="qd-close" id="q-drawer-close" type="button" title="收起播放队列" aria-label="收起播放队列">✕</button>
     </div>
     {% include 'partials/queue_body.html' %}
   </aside>
@@ -339,21 +339,21 @@
       <div class="up-hero">
         <img id="up-bg-blur" alt="" referrerpolicy="no-referrer">
         <img id="up-bg" alt="" referrerpolicy="no-referrer">
-        <button id="up-close" type="button" title="关闭">✕</button>
+        <button id="up-close" type="button" title="关闭" aria-label="关闭">✕</button>
         <div class="up-meta">
           <b id="up-name">—</b>
           <a id="up-space" href="#" target="_blank" rel="noopener">B 站主页 ↗</a>
         </div>
         <div class="up-acts">
-          <button id="up-share" type="button" title="分享主页">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v13M12 3l-4.5 4.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+          <button id="up-share" type="button" title="分享主页" aria-label="分享主页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v13M12 3l-4.5 4.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
           </button>
-          <button id="up-play" type="button" class="big" title="播放热门歌曲">
-            <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
-            <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.6z"/></svg>
+          <button id="up-play" type="button" class="big" title="播放热门歌曲" aria-label="播放热门歌曲">
+            <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.6z"/></svg>
           </button>
-          <button id="up-shuffle" type="button" title="随机播放">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h3.5c5.5 0 8.5 12 14 12H21M3 18h3.5c2.2 0 3.9-1.9 5.2-4M21 6h-.5c-2.6 0-4.5 1.7-6 3.8M18 3.5l3 2.5-3 2.5M18 15l3 2.5-3 2.5"/></svg>
+          <button id="up-shuffle" type="button" title="随机播放" aria-label="随机播放">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h3.5c5.5 0 8.5 12 14 12H21M3 18h3.5c2.2 0 3.9-1.9 5.2-4M21 6h-.5c-2.6 0-4.5 1.7-6 3.8M18 3.5l3 2.5-3 2.5M18 15l3 2.5-3 2.5"/></svg>
           </button>
         </div>
       </div>
@@ -425,7 +425,7 @@
   <!-- 登录弹窗（B 站官方弹窗式双栏：左扫码 / 右短信）；未登录时任意操作触发 -->
   <div id="login-modal" class="modal hidden">
     <div class="modal-box bl-box">
-      <button id="login-close" type="button" title="关闭">✕</button>
+      <button id="login-close" type="button" title="关闭" aria-label="关闭登录窗口">✕</button>
       <div class="bl-left">
         <div class="bl-qr-title">扫码登录</div>
         <div class="lg-qr-tile">

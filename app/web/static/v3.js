@@ -3662,6 +3662,44 @@
     BiliPlayer.toggle();
   }, true);
 
+  // ---------- 桌面标准快捷键（Ctrl/Cmd+F 搜索、Ctrl/Cmd+←/→ 切歌、Esc 收起弹层） ----------
+  document.addEventListener("keydown", function (e) {
+    if (e.isComposing || e.keyCode === 229 || imeActive) return;
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey && !e.shiftKey && (e.key === "f" || e.key === "F")) {
+      var searchInput = $("search");
+      if (searchInput && window.innerWidth > 900) {
+        e.preventDefault();
+        searchInput.focus();
+        if (searchInput.select) searchInput.select();
+      }
+      return;
+    }
+    if (mod && !e.altKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      if (inEditable(e.target) || inEditable(document.activeElement)) return;
+      var btn = $(e.key === "ArrowRight" ? "btn-next" : "btn-prev");
+      if (btn && !btn.disabled) {
+        e.preventDefault();
+        btn.click();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      var sideUser = document.querySelector(".side-user.pop-open");
+      if (sideUser) {
+        sideUser.classList.remove("pop-open");
+        var suBtn = $("side-user-btn");
+        if (suBtn) suBtn.setAttribute("aria-expanded", "false");
+        return;
+      }
+      var qd = $("q-drawer");
+      if (qd && qd.classList.contains("open")) {
+        var qClose = $("q-drawer-close");
+        if (qClose) qClose.click();
+      }
+    }
+  });
+
   // ---------- 任务轮询：按需启动，空闲零请求 ----------
   (function () {
     var box = $("task-list");
