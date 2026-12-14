@@ -18,12 +18,14 @@ def test_playlist_folder_title_format():
 def test_playlist_name_roundtrip():
     assert playlist_name_from_title("bilimusic-Rock&roll") == "Rock&roll"
     assert playlist_name_from_title("bilimusic-粤语") == "粤语"
-    # 兼容历史带空格写法 bilimusic- <名>
+    # 兼容历史带空格写法 bilimusic- <名> 以及连字符前带空格 bilimusic - <名>
     assert playlist_name_from_title("bilimusic- Rock&roll") == "Rock&roll"
     assert playlist_name_from_title("bilimusic- 轻音乐") == "轻音乐"
+    assert playlist_name_from_title("bilimusic - 粤语") == "粤语"
     # 主夹与编号溢出夹不属于任何命名歌单
     assert playlist_name_from_title("bilimusic") is None
     assert playlist_name_from_title("bilimusic2") is None
+    assert playlist_name_from_title("bilimusic-   ") is None
     assert playlist_name_from_title("我的收藏") is None
 
 

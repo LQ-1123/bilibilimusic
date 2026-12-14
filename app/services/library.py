@@ -16,7 +16,9 @@ def list_songs(
     子作品默认 collected=False，只在合集容器里逐个收藏，不污染曲库。
     """
     with new_session() as session:
-        stmt = select(Song).order_by(Song.created_at.desc()).limit(limit)
+        stmt = select(Song).order_by(Song.created_at.desc())
+        if limit > 0:
+            stmt = stmt.limit(limit)
         if only_collected:
             stmt = stmt.where(Song.collected == True)  # noqa: E712
         if playlist_id:

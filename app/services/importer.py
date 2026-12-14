@@ -17,7 +17,7 @@ import httpx
 from sqlmodel import select
 
 from app import events
-from app.bili.client import BiliApiError, BiliClient, VideoRef
+from app.bili.client import BiliApiError, BiliClient, VideoRef, playlist_folder_title
 from app.core.link_parser import resolve_share_text
 from app.db.models import Album, ImportTask, Song
 from app.db.session import context_mid, new_session
@@ -38,6 +38,25 @@ _ACTIVE_STATUSES = ("pending", "resolving", "downloading")
 log = logging.getLogger(__name__)
 
 
+def _normalize_memberships(
+    memberships: list[tuple[int, int]] | None,
+    playlist_id: int = 0,
+    fav_folder_id: int = 0,
+) -> list[tuple[int, int]]:
+    """规范化同步拉取的 (playlist_id, fav_folder_id) 列表（保序去重，只保留已收藏到夹的项）。"""
+    raw = list(memberships) if memberships is not None else (
+        [(playlist_id, fav_folder_id)] if playlist_id and fav_folder_id else []
+    )
+    out: list[tuple[int, int]] = []
+    seen: set[int] = set()
+    for pid, fid in raw:
+        pid_i, fid_i = int(pid or 0), int(fid or 0)
+        if pid_i > 0 and fid_i > 0 and pid_i not in seen:
+            seen.add(pid_i)
+            out.append((pid_i, fid_i))
+    return out
+
+
 class ImportService:
     def __init__(
         self, bili: BiliClient, files: FileStore, concurrency: int = 4,
@@ -50,6 +69,8 @@ class ImportService:
         self._tasks: dict[str, asyncio.Task] = {}
         self._prefav: dict[str, int] = {}  # bvid → 已在的曲库夹（同步拉取用，免重复收藏）
         self._task_playlist: dict[str, int] = {}  # 任务 → 目标歌单
+        self._task_memberships: dict[str, list[tuple[int, int]]] = {}  # 任务 → 同步拉取的全量 (歌单, 夹)
+        self._pending_memberships: dict[str, dict[int, int]] = {}  # 在途导入期间追加的 (歌单 → 夹)
         self._task_album_collected: dict[str, bool] = {}  # 任务 → 是否顺带收藏整张合集
 
     # ---- 对外接口 ----
@@ -90,14 +111,75 @@ class ImportService:
         )
         return task
 
-    def submit_bvid(self, bvid: str, fav_folder_id: int = 0, playlist_id: int = 0) -> ImportTask:
+    def submit_bvid(
+        self, bvid: str, fav_folder_id: int = 0, playlist_id: int = 0,
+        *, memberships: list[tuple[int, int]] | None = None,
+    ) -> ImportTask:
         """已知 BV 号的提交（收藏夹批量导入/同步拉取用）：解析走裸 BV 快速路径，零额外请求。
 
-        fav_folder_id>0 表示该视频已在收藏夹里（同步拉取场景），入库后不再重复收藏。
+        fav_folder_id>0 或 memberships 非空表示该视频已在 B 站对应收藏夹里（同步拉取场景），
+        入库后直接挂载全部目标歌单并记录夹 id，不再重复收藏。
         """
-        if fav_folder_id:
-            self._prefav[bvid] = fav_folder_id
-        return self.submit(bvid, playlist_id=playlist_id)
+        normalized = _normalize_memberships(memberships, playlist_id, fav_folder_id)
+        primary_pid = normalized[0][0] if normalized else playlist_id
+        primary_fid = normalized[0][1] if normalized else fav_folder_id
+        if primary_fid:
+            self._prefav[bvid] = primary_fid
+        task = self.submit(bvid, playlist_id=primary_pid)
+        if normalized:
+            self._task_memberships[task.id] = normalized
+        return task
+
+    def submit_bvid_memberships(
+        self, bvid: str, memberships: list[tuple[int, int]]
+    ) -> ImportTask:
+        """同步拉取跨多歌单共享视频：单次解析入库，同时挂载全部所属歌单。"""
+        return self.submit_bvid(bvid, memberships=memberships)
+
+    def add_pending_memberships(
+        self, bvid: str, memberships: list[tuple[int, int]]
+    ) -> bool:
+        """为在途导入补充新发现的歌单归属；若歌曲已落库则立刻写关联，返回是否直接改库。"""
+        cleaned = _normalize_memberships(memberships)
+        if not cleaned:
+            return False
+        rows = library.rows_by_bvid(bvid)
+        if rows:
+            changed = False
+            collected_rows = [r for r in rows if r.collected and r.id is not None]
+            if collected_rows:
+                for r in collected_rows:
+                    existing = {
+                        lk.playlist_id: lk.fav_folder_id
+                        for lk in library.list_playlist_links(song_id=r.id)
+                    }
+                    for pid, fid in cleaned:
+                        if pid not in existing:
+                            library.add_song_to_playlist(r.id, pid, fav_folder_id=fid)
+                            changed = True
+                        elif existing[pid] != fid:
+                            library.set_playlist_fav_folder(r.id, pid, fid)
+                            changed = True
+            elif rows[0].id is not None:
+                for pid, fid in cleaned:
+                    library.set_playlist_fav_folder(rows[0].id, pid, fid)
+            if changed:
+                events.publish(context_mid(), "playlistsChanged")
+            return changed
+        bucket = self._pending_memberships.setdefault(bvid, {})
+        for pid, fid in cleaned:
+            bucket[pid] = fid
+        return False
+
+    def _collect_sync_memberships(self, task_id: str, bvid: str) -> list[tuple[int, int]]:
+        merged: dict[int, int] = {}
+        for pid, fid in self._task_memberships.pop(task_id, []):
+            if pid > 0 and fid > 0:
+                merged[pid] = fid
+        for pid, fid in self._pending_memberships.pop(bvid, {}).items():
+            if pid > 0 and fid > 0:
+                merged[pid] = fid
+        return list(merged.items())
 
     async def shutdown(self) -> None:
         for t in self._tasks.values():
@@ -144,6 +226,9 @@ class ImportService:
                 self._update(task_id, status="failed", error=str(exc) or repr(exc))
             finally:
                 self._tasks.pop(task_id, None)
+                self._task_playlist.pop(task_id, None)
+                self._task_memberships.pop(task_id, None)
+                self._task_album_collected.pop(task_id, None)
 
     async def _process(self, task_id: str) -> None:
         with new_session() as session:
@@ -161,9 +246,20 @@ class ImportService:
         with new_session() as session:
             existing = session.exec(select(Song).where(Song.bvid == info.bvid, Song.cid == info.cid)).first()
             existing_id = existing.id if existing else None
+            existing_collected = bool(existing.collected) if existing else False
         if existing_id:
             target_pid = self._task_playlist.pop(task_id, 0)
-            if target_pid:
+            self._task_album_collected.pop(task_id, None)
+            sync_memberships = self._collect_sync_memberships(task_id, info.bvid)
+            self._prefav.pop(info.bvid, None)
+            if sync_memberships:
+                for mpid, mfid in sync_memberships:
+                    if existing_collected:
+                        library.add_song_to_playlist(existing_id, mpid, fav_folder_id=mfid)
+                    else:
+                        library.set_playlist_fav_folder(existing_id, mpid, mfid)
+                events.publish(context_mid(), "playlistsChanged")
+            elif target_pid:
                 try:
                     await playlists.add_song(target_pid, existing_id, self.bili)
                     events.publish(context_mid(), "playlistsChanged")
@@ -251,17 +347,28 @@ class ImportService:
             self._update(task_id, status="failed", error="入库冲突，请重试")
             return
         song = library.get_song(song_id) or song  # 会话已关闭：换库里加载的干净实例
-        if not is_album and playlist_id and song.id is not None:
-            library.add_song_to_playlist(song.id, playlist_id, fav_folder_id=0)
+        sync_memberships = self._collect_sync_memberships(task_id, info.bvid)
+        prefav = self._prefav.pop(info.bvid, 0)
+        if not is_album:
+            if sync_memberships and song.id is not None:
+                for mpid, mfid in sync_memberships:
+                    library.add_song_to_playlist(song.id, mpid, fav_folder_id=mfid)
+            elif playlist_id and song.id is not None:
+                library.add_song_to_playlist(song.id, playlist_id, fav_folder_id=0)
         self._update(task_id, status="ready", progress=100, song_id=song_id)
         events.publish(context_mid(), "libraryChanged")  # SSE：前端免刷新即见
+        if sync_memberships or (not is_album and playlist_id):
+            events.publish(context_mid(), "playlistsChanged")
 
         # 入库即收藏进歌单对应的收藏夹（bilimusic-<歌单名>）：尽力而为，失败不影响曲库状态。
-        # 同步拉取的歌已在夹内（_prefav），只记录夹 id 不重复收藏；
+        # 同步拉取的歌已在夹内（sync_memberships / _prefav），只记录夹 id 不重复收藏；
         # 仅浏览未收藏的合集容器（album_collected=False）不自动推 B 站收藏。
-        prefav = self._prefav.pop(info.bvid, 0)
         try:
-            if prefav:
+            if sync_memberships:
+                if is_album and song.id is not None:
+                    for mpid, mfid in sync_memberships:
+                        library.set_playlist_fav_folder(song.id, mpid, mfid)
+            elif prefav:
                 library.set_playlist_fav_folder(song.id, song.playlist_id or playlist_id, prefav)
             elif is_album and not album_collected:
                 pass
@@ -288,8 +395,21 @@ class ImportService:
             folder_id = await self.bili.favorite_into(
                 song.aid, ids, playlists.next_title_maker(p.name)
             )
+            if folder_id not in ids:
+                playlists.set_folder_ids(p.id or 0, [*ids, folder_id])
+        elif p.name != playlists.DEFAULT_NAME:
+            fid_new = await self.bili.create_fav_folder(playlist_folder_title(p.name))
+            playlists.set_folder_ids(p.id or 0, [fid_new])
+            folder_id = await self.bili.favorite_into(
+                song.aid, [fid_new], playlists.next_title_maker(p.name)
+            )
+            if folder_id != fid_new:
+                playlists.set_folder_ids(p.id or 0, [fid_new, folder_id])
         else:
             folder_id = await self.bili.favorite_song(song.aid)  # 默认夹池（含收养）
+            cur_ids = playlists.folder_ids(p)
+            if folder_id not in cur_ids:
+                playlists.set_folder_ids(p.id or 0, [*cur_ids, folder_id])
         library.set_playlist_fav_folder(song.id, p.id or song.playlist_id or 0, folder_id)
 
     # ---- 系列（v0.5.0）----

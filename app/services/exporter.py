@@ -11,7 +11,7 @@ import random
 import uuid
 from dataclasses import dataclass, field
 
-from app.bili.client import BiliApiError, BiliClient
+from app.bili.client import BiliApiError, BiliClient, playlist_folder_title
 from app.services import library
 
 # 补收藏频控间隔（秒）
@@ -87,7 +87,8 @@ class ExportService:
         state.status = "syncing"
         from app.services import playlists
 
-        await playlists.adopt_folders(self.bili)
+        folders_all = await self.bili.list_library_folders(refresh=True)
+        await playlists.adopt_folders(self.bili, folders=folders_all)
         main_id = await self.bili.ensure_fav_folder()
         mid = int(self.bili.store.get("mid") or await self.bili.get_my_mid())
         # 分享链接指向主夹；跨歌单完整恢复请用「同步」
@@ -99,7 +100,20 @@ class ExportService:
         for p in playlists.list_playlists():
             ids = [i for i in playlists.folder_ids(p) if i in folders_by_id]
             if not ids:
-                continue
+                if p.name == playlists.DEFAULT_NAME:
+                    ids = [main_id]
+                    playlists.set_folder_ids(p.id or 0, ids)
+                else:
+                    try:
+                        fid_new = await self.bili.create_fav_folder(playlist_folder_title(p.name))
+                    except BiliApiError as exc:
+                        state.failures.append({"bvid": p.name, "error": exc.message})
+                        continue
+                    ids = [fid_new]
+                    playlists.set_folder_ids(p.id or 0, ids)
+                    folders_by_id = {
+                        f["id"]: f for f in await self.bili.list_library_folders(refresh=True)
+                    }
             in_folders: set[str] = set()
             for i in ids:
                 in_folders |= {
@@ -132,7 +146,10 @@ class ExportService:
                     folder_id = await self.bili.favorite_into(
                         aid, ids, playlists.next_title_maker(p.name)
                     )
-                    library.update_fav_folder(song.id, folder_id)
+                    library.set_playlist_fav_folder(song.id, p.id or 0, folder_id)
+                    if folder_id not in ids:
+                        ids.append(folder_id)
+                        playlists.set_folder_ids(p.id or 0, ids)
                 except BiliApiError as exc:
                     state.failures.append({"bvid": song.bvid, "error": exc.message})
                 state.done += 1

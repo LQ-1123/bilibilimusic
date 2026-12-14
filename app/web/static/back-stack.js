@@ -142,6 +142,12 @@
         function () { if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(); },
         ["hidden"]);
     }
+    if ($("pl-menu")) {
+      reg("plmenu", $("pl-menu"),
+        function () { var pm = $("pl-menu"); return !!pm && !pm.hidden && !pm.dataset.popClosing; },
+        function () { if (window.__hidePlMenu) window.__hidePlMenu(); },
+        ["hidden"]);
+    }
     reg("lyrics", $("lyrics-panel"),
       function () { return !$("lyrics-panel").classList.contains("hidden"); },
       function () { var c = $("btn-lyrics-close"); if (c) c.click(); });

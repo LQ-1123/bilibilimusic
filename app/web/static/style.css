@@ -402,6 +402,8 @@ html[data-theme="light"] .alb-stack::after{
 #pl-menu .pm-item.on .nm{color:var(--pink-txt)}
 #pl-menu .pm-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pl-menu .pm-new{border-top:1px solid var(--stroke);margin-top:4px;padding-top:8px;color:var(--pink-txt)}
+#pl-menu .pm-danger{border-top:1px solid var(--stroke);margin-top:4px;padding-top:8px;color:#f87171}
+#pl-menu .pm-danger:hover{background:rgba(248,113,113,.12)}
 .trk .del{opacity:0;color:var(--txt3);transition:.2s;display:grid;place-items:center;font-size:13px}
 .trk:hover .del{opacity:1}
 .trk .del:hover{color:#f87171}
@@ -2588,9 +2590,41 @@ body.q-dragging .q-scroll,body.q-dragging #q-drawer .q-body{touch-action:none}
   .dt-acts .dt-act-ico{
     width:48px;height:48px;background:var(--card);border:.5px solid var(--stroke);
   }
-  .trk{grid-template-columns:48px minmax(0,1fr) auto;gap:14px;min-height:66px;padding:9px 4px;position:relative}
+  .trk{grid-template-columns:48px minmax(0,1fr) auto;gap:14px;min-height:66px;padding:9px 4px;position:relative;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+  .trk:not([data-album]):not(.trk-mini){grid-template-columns:48px minmax(0,1fr)}
   .trk .im{width:48px;height:48px;border-radius:9px}
   .trk+.trk::before{content:"";position:absolute;top:0;left:66px;right:4px;height:.5px;background:var(--stroke)}
+  /* 手机端防误触：列表行隐藏行内「下一首 / 加入歌单 / 删除」按钮，改由左右滑动与长按触发；专辑页只保留收藏星标 */
+  .trk .q-next-btn,.trk .addto,.trk .del{display:none !important}
+  .trk:not([data-album]):not(.trk-mini) .row-acts{display:none !important}
+  .trk[data-album] .row-acts .star,.trk.trk-mini .row-acts .star{display:grid;opacity:1}
+  .tracklist{position:relative;overflow-x:hidden;overflow-x:clip}
+  .trk.trk-pressing{background:var(--card);transform:scale(.985);transition:transform .16s ease,background .16s ease}
+  .trk.trk-swiping{position:relative;z-index:2;background:var(--bg);will-change:transform}
+  .trk.trk-swipe-snap{position:relative;z-index:2;background:var(--bg);transition:transform .26s cubic-bezier(.22,1,.36,1)}
+  .trk.trk-next-flash{background:var(--pink-tint);transition:background .22s ease}
+  .trk-swipe-cue{
+    position:absolute;left:0;right:0;z-index:0;display:flex;align-items:center;padding:0 12px;
+    border-radius:12px;pointer-events:none;transition:opacity .2s ease;
+  }
+  .trk-swipe-cue.from-left{justify-content:flex-start}
+  .trk-swipe-cue.from-right{justify-content:flex-end}
+  .trk-swipe-cue.fading{opacity:0}
+  .trk-swipe-cue .tsc-pill{
+    display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;
+    font-size:12px;font-weight:700;color:var(--pink-txt);background:var(--pink-tint);
+    transition:background .16s ease,color .16s ease,transform .16s var(--ease-apple);
+  }
+  .trk-swipe-cue .tsc-pill svg{width:14px;height:14px;flex:none}
+  .trk-swipe-cue.armed .tsc-pill{background:var(--pink-fill);color:#fff;transform:scale(1.04)}
+  .trk-next-badge{
+    position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:3;
+    padding:4px 10px;border-radius:999px;background:var(--pink-fill);color:#fff;
+    font-size:11px;font-weight:700;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.22);
+    animation:popSpringIn .26s cubic-bezier(.32,1.28,.42,1) both;
+  }
+  .trk[data-album] .trk-next-badge,.trk.trk-mini .trk-next-badge{right:54px}
 
   /* 7. 全屏播放页 & 队列：iOS Sheet 抓手 + 暂停缩封动效 */
   #lyrics-panel::after{
@@ -2632,8 +2666,8 @@ body.q-dragging .q-scroll,body.q-dragging #q-drawer .q-body{touch-action:none}
   .msb-cat-lbl{font-size:15.5px}
 
   @media (prefers-reduced-motion:reduce){
-    .poster.mix-poster,#lyrics-cover-big,.m-tab{transition:none !important}
-    .poster.mix-poster:active{transform:none}
+    .poster.mix-poster,#lyrics-cover-big,.m-tab,.trk.trk-pressing,.trk.trk-swipe-snap,.trk-next-badge{transition:none !important;animation:none !important}
+    .poster.mix-poster:active,.trk.trk-pressing{transform:none}
     body:not(.playing) #lyrics-cover-big{transform:none}
   }
   @media (prefers-reduced-transparency:reduce), (prefers-contrast:more){

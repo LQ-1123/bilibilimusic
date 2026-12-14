@@ -26,7 +26,13 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from app.bili.client import BiliApiError, BiliClient, FAV_FOLDER_NAME
+from app.bili.client import (
+    BiliApiError,
+    BiliClient,
+    FAV_FOLDER_NAME,
+    playlist_folder_title,
+    playlist_name_from_title,
+)
 from app.db.models import Playlist
 from app.db.session import context_mid
 from app import events
@@ -83,6 +89,7 @@ class SyncService:
         self._current: SyncState | None = None
         self._jobs: dict[str, asyncio.Task] = {}
         self._folder_counts: dict[int, int] = {}  # 上次全量对账时的夹 → 条目数
+        self._folder_titles: dict[int, str] = {}  # 上次全量对账时的夹 → 标题（捕获改名）
         self._recent_pulls: dict[str, float] = {}  # bvid → 上次提交导入的时刻
         # v0.5.0：删除系列容器时取消收藏失败的登记处（下次对账重试自愈），
         # 等待期间这些 bvid 压制拉取——本地已删、B 站还没删，不拉回才对。
@@ -171,14 +178,24 @@ class SyncService:
 
     async def _counts_changed(self) -> bool:
         folders = await self.bili.list_library_folders(refresh=True)
-        return {f["id"]: f["count"] for f in folders} != self._folder_counts
+        counts = {f["id"]: f["count"] for f in folders}
+        titles = {f["id"]: f["title"] for f in folders}
+        return counts != self._folder_counts or titles != self._folder_titles
 
     async def _reconcile(self, state: SyncState) -> None:
         await self._drain_unfav()  # 先清「取消收藏失败」的欠账，再对账
         playlists.ensure_default()
-        state.adopted = await playlists.adopt_folders(self.bili)
-        library.ensure_playlist_links()
+        # 先强刷再收养：避免 60s 夹池缓存导致收养错过另一端刚新建的歌单夹
         folders_all = await self.bili.list_library_folders(refresh=True)
+        before_names = {p.id: p.name for p in playlists.list_playlists()}
+        state.adopted = await playlists.adopt_folders(self.bili, folders=folders_all)
+        after_names = {p.id: p.name for p in playlists.list_playlists()}
+        playlists_renamed = any(
+            before_names.get(pid) != name
+            for pid, name in after_names.items()
+            if pid in before_names
+        )
+        library.ensure_playlist_links()
         by_id = {f["id"]: f for f in folders_all}
         state.folders = len(folders_all)
         # 空夹列表视为接口异常（抖动/风控）：跳过删除类对齐，防止误删整库
@@ -194,20 +211,36 @@ class SyncService:
         for p in playlists.list_playlists():
             ids = playlists.folder_ids(p)
             if not ids:
-                # 夹池还没建立：默认歌单懒建主夹「bilimusic」；普通歌单等待首次收藏
-                if p.name != playlists.DEFAULT_NAME:
-                    plans.append((p, [], [], {}))
-                    continue
-                base = next(
-                    (
-                        f["id"]
-                        for f in folders_all
-                        if f["title"].strip().lower() == FAV_FOLDER_NAME
-                    ),
-                    0,
-                )
+                # 夹池还没建立：默认歌单与普通新建歌单均按名认领或懒建对应 B 站收藏夹
+                if p.name == playlists.DEFAULT_NAME:
+                    base = next(
+                        (
+                            f["id"]
+                            for f in folders_all
+                            if f["title"].strip().lower() == FAV_FOLDER_NAME
+                        ),
+                        0,
+                    )
+                    target_title = FAV_FOLDER_NAME
+                else:
+                    base = next(
+                        (
+                            f["id"]
+                            for f in folders_all
+                            if (playlist_name_from_title(f["title"]) or "").strip() == p.name.strip()
+                        ),
+                        0,
+                    )
+                    target_title = playlist_folder_title(p.name)
                 if not base:
-                    base = await self.bili.create_fav_folder(FAV_FOLDER_NAME)
+                    try:
+                        base = await self.bili.create_fav_folder(target_title)
+                    except BiliApiError as exc:
+                        if p.name == playlists.DEFAULT_NAME:
+                            raise
+                        state.failures.append({"bvid": p.name, "error": exc.message})
+                        plans.append((p, [], [], {}))
+                        continue
                     folders_all = await self.bili.list_library_folders(refresh=True)
                     by_id = {f["id"]: f for f in folders_all}
                 playlists.set_folder_ids(p.id or 0, [base])
@@ -224,9 +257,9 @@ class SyncService:
             for bvid, (_aid, fid) in cts.items():
                 bvid_to_live_owners.setdefault(bvid, []).append((p, fid))
 
-        # 「已在本地」按全量行判断（only_collected=False）：合集容器里只有未收藏
-        # 子作品的视频也算已导入，否则对账会把它们反复提交导入（v0.5.0 修复）。
-        all_songs = library.list_songs(limit=5000, only_collected=False)
+        # 「已在本地」按全量行判断（only_collected=False，不设行数上限）：合集容器里只有
+        # 未收藏子作品的视频也算已导入，否则对账会把它们反复提交导入（v0.5.0 修复）。
+        all_songs = library.list_songs(limit=0, only_collected=False)
         songs_by_bvid: dict[str, list] = {}
         songs_by_id: dict[int, object] = {}
         for s in all_songs:
@@ -294,11 +327,28 @@ class SyncService:
                     continue
                 if bvid in self._pull_suppressed or bvid in submitted_this_pass:
                     continue
+                targets: list[tuple[int, int]] = []
+                seen_pids: set[int] = set()
+                for op, ofid in bvid_to_live_owners.get(bvid, []):
+                    opid = op.id or 0
+                    if opid and opid not in seen_pids:
+                        seen_pids.add(opid)
+                        targets.append((opid, ofid))
+                if not targets:
+                    targets = [(pid, folder_id)]
                 if now - self._recent_pulls.get(bvid, 0.0) < _PULL_TTL:
+                    if hasattr(self.importer, "add_pending_memberships"):
+                        if self.importer.add_pending_memberships(bvid, targets):
+                            memberships_changed = True
                     continue
                 submitted_this_pass.add(bvid)
                 self._recent_pulls[bvid] = now
-                self.importer.submit_bvid(bvid, fav_folder_id=folder_id, playlist_id=pid)
+                if len(targets) > 1 and hasattr(self.importer, "submit_bvid_memberships"):
+                    self.importer.submit_bvid_memberships(bvid, targets)
+                else:
+                    self.importer.submit_bvid(
+                        bvid, fav_folder_id=targets[0][1], playlist_id=targets[0][0]
+                    )
                 state.pulled += 1
 
             # 删除 / 脱离当前歌单 / 推送：本地属于该歌单但 B 站该夹里没有的歌
@@ -362,10 +412,20 @@ class SyncService:
                     state.failures.append({"bvid": s.bvid, "error": exc.message})
                 await asyncio.sleep(random.uniform(*_PUSH_INTERVAL))
 
-        # 全量对账后的夹数量快照：心跳据此判断 B 站侧是否有新变动
+        # 全量对账后的夹快照：只记录本轮实际参与对账的夹，避免吞掉对账中途新建的夹
+        reconciled_ids = {
+            fid
+            for p in playlists.list_playlists()
+            for fid in playlists.folder_ids(p)
+        }
         folders_now = await self.bili.list_library_folders(refresh=True)
-        self._folder_counts = {f["id"]: f["count"] for f in folders_now}
+        self._folder_counts = {
+            f["id"]: f["count"] for f in folders_now if f["id"] in reconciled_ids
+        }
+        self._folder_titles = {
+            f["id"]: f["title"] for f in folders_now if f["id"] in reconciled_ids
+        }
         if state.removed or state.dropped or memberships_changed:  # SSE：B 站侧变动已落到本地，推前端刷新
             events.publish(context_mid(), "libraryChanged")
-        if state.dropped or state.adopted or memberships_changed:
+        if state.dropped or state.adopted or memberships_changed or playlists_renamed:
             events.publish(context_mid(), "playlistsChanged")

@@ -997,7 +997,25 @@
     $("search").addEventListener("blur", syncSidebar);
   }
   document.body.addEventListener("htmx:afterSwap", function (e) {
-    if (e.target && e.target.id === "playlists-bar") syncSidebar();
+    if (e.target && e.target.id === "playlists-bar") {
+      syncSidebar();
+      if ($("app").dataset.view === "detail" && dtState.kind === "user") {
+        var curPl = document.querySelector('#playlists-bar .side-pl[data-pl="' + dtState.id + '"]');
+        if (curPl) {
+          var d = curPl.dataset;
+          dtState.name = d.name || dtState.name;
+          var ey = document.getElementById("dt-eyebrow");
+          if (ey) ey.textContent = d.pl === "0" ? "ALL · 全部收藏" :
+            d.default === "1" ? "MAIN · 默认歌单 · bilimusic 夹" : "PLAYLIST · bilimusic-" + d.name + " 夹";
+          var tt = document.getElementById("dt-title");
+          if (tt) tt.textContent = d.name;
+          var metaEl = document.getElementById("dt-meta");
+          if (metaEl) metaEl.innerHTML = "<b>" + escapeHtml(d.count) + " 首</b><span>·</span><span>已同步 B 站收藏夹</span>";
+          var cr = document.getElementById("dt-crumb");
+          if (cr) cr.textContent = (detailOrigin.indexOf("lib") === 0 ? "资料库 / " : "主页 / ") + d.name;
+        }
+      }
+    }
   });
   syncSidebar();
 
@@ -3831,7 +3849,30 @@
     var menu = $("pl-menu");
     if (!menu) return;
     var plMenuOpenedAt = 0;
-    function hide(instant) { PopSpring.close(menu, instant); }
+    var activeAnchor = null;
+    var plTouchStart = null;
+    var plScrollArmed = false;
+    var plScrollArmAt = 0;
+
+    function isPlMenuOpen() {
+      return !menu.hidden && !menu.dataset.popClosing;
+    }
+    function isIgnoredPlScrollTarget(target) {
+      if (!target) return true;
+      if (target === menu || (menu.contains && menu.contains(target))) return true;
+      if (target.classList && target.classList.contains("ticker-on")) return true;
+      if (target.dataset && (target.dataset.tickerWatch === "1" || target.dataset.autoScrolling === "1")) return true;
+      if (target.id === "player-title" || target.id === "lyrics-scroll") return true;
+      if (target.closest && target.closest("#player-bar, #lyrics-panel, #q-drawer, #queue-view")) return true;
+      return false;
+    }
+    function hide(instant) {
+      plTouchStart = null;
+      plScrollArmed = false;
+      plScrollArmAt = 0;
+      activeAnchor = null;
+      PopSpring.close(menu, instant);
+    }
     window.__hidePlMenu = hide;
     function collectPlaylists() {
       var nodes = document.querySelectorAll("#playlists-bar .side-pl");
@@ -3845,64 +3886,144 @@
       });
       return items;
     }
-    function renderPlMenu(mode) {
+    function renderPlMenu(mode, data) {
       var items = collectPlaylists();
+      var extra = "";
+      if (mode === "song" && data && data.removeId && data.removeKind) {
+        var rmLabel = data.removeKind === "uncollect" ? "移出曲库" : "删除歌曲";
+        extra = '<button type="button" class="pm-item pm-danger" data-pm-remove="' +
+          escapeHtml(data.removeKind) + '" data-pm-song="' + escapeHtml(data.removeId) + '">' +
+          '<span class="nm">' + rmLabel + "</span></button>";
+      }
       return '<div class="pm-title">' + (mode === "url" ? "加入歌单（收藏入库）" : "加入歌单") + "</div>" +
         items.map(function (p) {
           var safeId = escapeHtml(p.id), safeName = escapeHtml(p.name);
           return '<button type="button" class="pm-item" data-pm="' + safeId + '" data-name="' + safeName + '">' +
             '<span class="nm">' + safeName + "</span></button>";
         }).join("") +
-        '<button type="button" class="pm-item pm-new" data-new="1">＋ 新建歌单</button>';
+        '<button type="button" class="pm-item pm-new" data-new="1">＋ 新建歌单</button>' +
+        extra;
+    }
+    function positionMenu(rect) {
+      var mw = menu.offsetWidth || 200, mh = menu.offsetHeight || 160;
+      var isMobile = window.innerWidth <= 900;
+      var pad = isMobile ? 12 : 8;
+      var bottomPad = isMobile ? 96 : 8;
+      var anchorRight = rect && typeof rect.right === "number" ? rect.right : window.innerWidth / 2 + mw / 2;
+      var anchorTop = rect && typeof rect.top === "number" ? rect.top : window.innerHeight / 2;
+      var anchorBottom = rect && typeof rect.bottom === "number" ? rect.bottom : anchorTop;
+      var desiredLeft = (rect && rect.centerX != null) ? (rect.centerX - mw / 2) : (anchorRight - mw);
+      var left = Math.max(pad, Math.min(window.innerWidth - mw - pad, desiredLeft));
+      var top = anchorBottom + 6;
+      if (top + mh > window.innerHeight - bottomPad && anchorTop - mh - 6 >= pad) {
+        top = anchorTop - mh - 6; // 放锚点上方，避开手机底栏
+      }
+      top = Math.max(pad, Math.min(window.innerHeight - mh - pad, top));
+      menu.style.left = Math.round(left) + "px";
+      menu.style.top = Math.round(top) + "px";
     }
 
-    // 供歌词页 ＋/··· 等处编程调用：rect=锚点，mode="song"(data.song)|"url"(data.bvid/url)
-    window.__openPlMenu = function (rect, mode, data) {
+    // 供歌词页 ＋/···、桌面行内按钮与手机长按共用：rect=锚点，mode="song"(data.song)|"url"(data.bvid/url)
+    window.__openPlMenu = function (rect, mode, data, anchorEl) {
       if (window.__closeSongMenu) window.__closeSongMenu(true);
       else { var sm = $("song-menu"); if (sm) sm.hidden = true; }
-      menu.innerHTML = renderPlMenu(mode);
+      if (window.__closeMobileAvatarPop) window.__closeMobileAvatarPop(true);
+      menu.innerHTML = renderPlMenu(mode, data);
       menu.hidden = false;
       plMenuOpenedAt = Date.now();
-      var mw = menu.offsetWidth, mh = menu.offsetHeight;
-      var left = Math.max(8, Math.min(window.innerWidth - mw - 8, rect.right - mw));
-      var top = rect.bottom + 6;
-      if (top + mh > window.innerHeight - 8) top = rect.top - mh - 6;
-      top = Math.max(8, Math.min(window.innerHeight - mh - 8, top));
-      menu.style.left = left + "px";
-      menu.style.top = top + "px";
+      activeAnchor = anchorEl || null;
+      plTouchStart = null;
+      plScrollArmed = false;
+      plScrollArmAt = 0;
+      positionMenu(rect);
       PopSpring.open(menu, rect);
       menu.dataset.mode = mode;
-      if (mode === "url") { menu.dataset.bvid = data.bvid; menu.dataset.url = data.url; }
-      else { menu.dataset.song = data.song; }
+      if (mode === "url") {
+        menu.dataset.bvid = (data && data.bvid) || "";
+        menu.dataset.url = (data && data.url) || "";
+        delete menu.dataset.song;
+      } else {
+        menu.dataset.song = (data && data.song) || "";
+        delete menu.dataset.bvid;
+        delete menu.dataset.url;
+      }
     };
+
+    // 捕获阶段拦截：菜单打开期间点击外界一律吞掉，彻底杜绝点击穿透到底下歌曲行
     document.addEventListener("click", function (e) {
-      var songBtn = e.target.closest(".addto[data-add]");
-      var recBtn = e.target.closest(".addto[data-rec]");
-      if (songBtn || recBtn) {
-        e.stopPropagation();
-        var mode = recBtn ? "url" : "song";
-        menu.dataset.mode = mode;
-        if (recBtn) { menu.dataset.bvid = recBtn.dataset.rec; menu.dataset.url = recBtn.dataset.url; }
-        else { menu.dataset.song = songBtn.dataset.add; }
-        menu.innerHTML = renderPlMenu(mode);
-        var anchor = recBtn || songBtn;
-        var r = anchor.getBoundingClientRect();
-        menu.hidden = false;
-        plMenuOpenedAt = Date.now();
-        var mw = menu.offsetWidth, mh = menu.offsetHeight;
-        var left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
-        var top = r.bottom + 6;
-        if (top + mh > window.innerHeight - 8) top = r.top - mh - 6; // 放按钮上方
-        top = Math.max(8, Math.min(window.innerHeight - mh - 8, top)); // 目标行在视口外时钳回视口内
-        menu.style.left = left + "px";
-        menu.style.top = top + "px";
-        PopSpring.open(menu, r);
+      if (!isPlMenuOpen()) return;
+      if (e.target && menu.contains && menu.contains(e.target)) return;
+      var desktopOtherBtn = window.innerWidth > 900 && e.target && e.target.closest &&
+        e.target.closest(".addto[data-add], .addto[data-rec]");
+      if (desktopOtherBtn && desktopOtherBtn !== activeAnchor) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      if (Date.now() - plMenuOpenedAt > 280) hide();
+    }, true);
+
+    // 滑动 / 滚动外界屏幕时立刻关闭菜单（菜单内部滚动不受影响）
+    document.addEventListener("wheel", function (e) {
+      if (!isPlMenuOpen()) return;
+      if (e.target === menu || (menu.contains && menu.contains(e.target))) return;
+      plScrollArmed = true;
+      plScrollArmAt = Date.now();
+      hide();
+    }, { capture: true, passive: true });
+    document.addEventListener("touchstart", function (e) {
+      if (!isPlMenuOpen()) return;
+      if (e.target === menu || (menu.contains && menu.contains(e.target))) {
+        plTouchStart = null;
         return;
       }
-      var pick = e.target.closest("[data-pm]");
-      if (pick && !menu.hidden && !menu.dataset.popClosing) {
+      if (e.touches && e.touches[0]) {
+        plTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+    }, { capture: true, passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (!isPlMenuOpen() || !plTouchStart || !e.touches || !e.touches[0]) return;
+      var dx = e.touches[0].clientX - plTouchStart.x;
+      var dy = e.touches[0].clientY - plTouchStart.y;
+      if (Math.hypot(dx, dy) >= 10) {
+        plScrollArmed = true;
+        plScrollArmAt = Date.now();
+        plTouchStart = null;
+        hide();
+      }
+    }, { capture: true, passive: true });
+    var clearPlTouch = function () { plTouchStart = null; };
+    document.addEventListener("touchend", clearPlTouch, { capture: true, passive: true });
+    document.addEventListener("touchcancel", clearPlTouch, { capture: true, passive: true });
+    document.addEventListener("scroll", function (e) {
+      if (!isPlMenuOpen()) return;
+      if (isIgnoredPlScrollTarget(e.target)) return;
+      if (!plScrollArmed || Date.now() - plScrollArmAt > 1500) return;
+      hide();
+    }, { capture: true, passive: true });
+
+    document.addEventListener("click", function (e) {
+      var songBtn = e.target.closest && e.target.closest(".addto[data-add]");
+      var recBtn = e.target.closest && e.target.closest(".addto[data-rec]");
+      if (songBtn || recBtn) {
+        e.stopPropagation();
+        var anchor = recBtn || songBtn;
+        if (isPlMenuOpen() && activeAnchor === anchor && Date.now() - plMenuOpenedAt > 280) {
+          hide();
+          return;
+        }
+        var mode = recBtn ? "url" : "song";
+        var data = recBtn
+          ? { bvid: recBtn.dataset.rec, url: recBtn.dataset.url }
+          : { song: songBtn.dataset.add };
+        window.__openPlMenu(anchor.getBoundingClientRect(), mode, data, anchor);
+        return;
+      }
+      var pick = e.target.closest && e.target.closest("[data-pm]");
+      if (pick && isPlMenuOpen()) {
+        e.stopPropagation();
         var pid = pick.dataset.pm, name = pick.dataset.name;
         hide();
+        swallowNextGhostClick(280);
         if (menu.dataset.mode === "url") {
           // 推荐卡：收藏入库到所选歌单（转正出池）
           fetch("/web/import", {
@@ -3948,13 +4069,275 @@
           .catch(function () { window.__toast("网络错误，请重试"); });
         return;
       }
-      if (e.target.closest("[data-new]")) {
+      var rm = e.target.closest && e.target.closest("[data-pm-remove]");
+      if (rm && isPlMenuOpen()) {
+        e.stopPropagation();
+        var rmKind = rm.dataset.pmRemove, rmSongId = rm.dataset.pmSong;
         hide();
+        swallowNextGhostClick(280);
+        if (rmSongId) {
+          var rowEl = document.querySelector('.trk[data-play="' + rmSongId + '"]');
+          if (rowEl) rowEl.hidden = true;
+          var req = rmKind === "uncollect"
+            ? fetch("/api/songs/" + encodeURIComponent(rmSongId) + "/uncollect", { method: "POST" })
+            : fetch("/api/songs/" + encodeURIComponent(rmSongId), { method: "DELETE" });
+          req.then(function (r) {
+            if (!r.ok) throw new Error("remove failed");
+            if (window.htmx) {
+              htmx.trigger(document.body, "refreshSongs");
+              htmx.trigger(document.body, "playlistsChanged");
+            }
+          }).catch(function () {
+            if (rowEl) rowEl.hidden = false;
+            window.__toast && window.__toast("操作失败，请重试");
+          });
+        }
+        return;
+      }
+      if (e.target.closest && e.target.closest("[data-new]") && isPlMenuOpen()) {
+        e.stopPropagation();
+        hide();
+        swallowNextGhostClick(280);
         if (window.createPlaylist) createPlaylist();
         return;
       }
-      if (!e.target.closest("#pl-menu") && Date.now() - plMenuOpenedAt > 350) hide();
     });
+  })();
+
+  // ---------- 手机端曲目行手势：左右滑动=下一首播放，长按=加入歌单（防误触） ----------
+  (function () {
+    var LONG_PRESS_MS = 460;
+    var PRESS_HINT_MS = 130;
+    var SWIPE_LOCK_X = 14;
+    var SWIPE_COMMIT_X = 62;
+    var SWIPE_MAX_OFFSET = 92;
+    var state = null;
+    var activeCue = null;
+
+    function isMobileViewport() {
+      return window.innerWidth <= 900;
+    }
+    function anyPopupOpen() {
+      var ids = ["pl-menu", "song-menu", "m-avatar-pop"];
+      for (var i = 0; i < ids.length; i++) {
+        var el = $(ids[i]);
+        if (el && !el.hidden && !el.dataset.popClosing) return true;
+      }
+      return false;
+    }
+    function clearTimers(st) {
+      if (!st) return;
+      if (st.hintTimer) { clearTimeout(st.hintTimer); st.hintTimer = 0; }
+      if (st.lpTimer) { clearTimeout(st.lpTimer); st.lpTimer = 0; }
+    }
+    function removeCue() {
+      if (activeCue && activeCue.parentNode) activeCue.parentNode.removeChild(activeCue);
+      activeCue = null;
+    }
+    function ensureCue(row, dir) {
+      var host = row.closest ? row.closest(".tracklist") : row.parentElement;
+      if (!host) return null;
+      if (!activeCue || activeCue.parentNode !== host) {
+        removeCue();
+        var cue = document.createElement("div");
+        cue.className = "trk-swipe-cue";
+        cue.setAttribute("aria-hidden", "true");
+        cue.innerHTML =
+          '<span class="tsc-pill">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' +
+            '<span class="tsc-txt">下一首播放</span>' +
+          "</span>";
+        host.appendChild(cue);
+        activeCue = cue;
+      }
+      activeCue.style.top = (row.offsetTop || 0) + "px";
+      activeCue.style.height = (row.offsetHeight || 66) + "px";
+      activeCue.classList.toggle("from-left", dir > 0);
+      activeCue.classList.toggle("from-right", dir < 0);
+      return activeCue;
+    }
+    function flashNextConfirm(row) {
+      if (!row || !row.appendChild) return;
+      var old = row.querySelector && row.querySelector(".trk-next-badge");
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var badge = document.createElement("span");
+      badge.className = "trk-next-badge";
+      badge.textContent = "下一首播放";
+      row.appendChild(badge);
+      row.classList.add("trk-next-flash");
+      setTimeout(function () {
+        if (row.classList) row.classList.remove("trk-next-flash");
+        if (badge.parentNode) badge.parentNode.removeChild(badge);
+      }, 950);
+    }
+    function triggerPlayNext(row) {
+      var btn = row.querySelector ? row.querySelector(".q-next-btn") : null;
+      if (btn && window.__playNextFromBtn) {
+        window.__playNextFromBtn(btn);
+      } else if (window.__playNextFromBtn) {
+        window.__playNextFromBtn({
+          dataset: { songId: row.dataset.play || "", bvid: row.dataset.bvid || "", artist: row.dataset.artist || "" },
+          parentElement: row,
+          classList: { remove: function () {}, add: function () {} },
+        });
+      }
+      flashNextConfirm(row);
+    }
+    function openMenuForRow(row, touchX) {
+      if (!window.__openPlMenu) return;
+      var r = row.getBoundingClientRect();
+      var anchorRect = {
+        left: touchX - 24,
+        right: touchX + 24,
+        centerX: touchX,
+        top: r.top,
+        bottom: r.bottom,
+        width: 48,
+        height: r.height,
+      };
+      if (row.dataset.play) {
+        var delBtn = row.querySelector ? row.querySelector(".del[data-del], .del[data-uncollect]") : null;
+        var data = { song: row.dataset.play };
+        if (delBtn && delBtn.dataset) {
+          if (delBtn.dataset.uncollect) {
+            data.removeKind = "uncollect";
+            data.removeId = delBtn.dataset.uncollect;
+          } else if (delBtn.dataset.del) {
+            data.removeKind = "del";
+            data.removeId = delBtn.dataset.del;
+          }
+        }
+        window.__openPlMenu(anchorRect, "song", data);
+      } else if (row.dataset.bvid) {
+        window.__openPlMenu(anchorRect, "url", {
+          bvid: row.dataset.bvid,
+          url: "https://www.bilibili.com/video/" + row.dataset.bvid,
+        });
+      }
+    }
+    function snapBack(row) {
+      if (!row) return;
+      row.classList.remove("trk-swiping", "trk-swipe-armed");
+      row.classList.add("trk-swipe-snap");
+      row.style.transform = "";
+      var cue = activeCue;
+      if (cue) cue.classList.add("fading");
+      setTimeout(function () {
+        row.classList.remove("trk-swipe-snap");
+        if (cue && cue === activeCue) removeCue();
+        else if (cue && cue.parentNode) cue.parentNode.removeChild(cue);
+      }, 260);
+    }
+    function resetState() {
+      if (!state) return;
+      clearTimers(state);
+      if (state.row) state.row.classList.remove("trk-pressing");
+      if (state.mode === "swipe") snapBack(state.row);
+      state = null;
+    }
+
+    document.addEventListener("touchstart", function (e) {
+      if (!isMobileViewport() || anyPopupOpen()) return;
+      if (!e.touches || e.touches.length !== 1) { resetState(); return; }
+      var target = e.target;
+      if (!target || !target.closest) return;
+      if (target.closest("button, a, input")) return;
+      var row = target.closest(".trk");
+      if (!row || (!row.dataset.play && !row.dataset.bvid)) return;
+      resetState();
+      var t = e.touches[0];
+      var st = {
+        row: row,
+        startX: t.clientX,
+        startY: t.clientY,
+        lastX: t.clientX,
+        mode: "pending",
+        armed: false,
+        hintTimer: 0,
+        lpTimer: 0,
+      };
+      st.hintTimer = setTimeout(function () {
+        if (state === st && st.mode === "pending") row.classList.add("trk-pressing");
+      }, PRESS_HINT_MS);
+      st.lpTimer = setTimeout(function () {
+        if (state !== st || st.mode !== "pending") return;
+        st.mode = "longpress";
+        row.classList.remove("trk-pressing");
+        if (navigator.vibrate) try { navigator.vibrate(14); } catch (err) {}
+        swallowNextGhostClick(550);
+        openMenuForRow(row, st.lastX);
+      }, LONG_PRESS_MS);
+      state = st;
+    }, { capture: true, passive: true });
+
+    document.addEventListener("touchmove", function (e) {
+      if (!state || !e.touches || e.touches.length !== 1) { resetState(); return; }
+      var t = e.touches[0];
+      var dx = t.clientX - state.startX;
+      var dy = t.clientY - state.startY;
+      var absX = Math.abs(dx), absY = Math.abs(dy);
+      state.lastX = t.clientX;
+      if (state.mode === "longpress") return;
+      if (state.mode === "scroll") return;
+      if (state.mode === "pending") {
+        if (absX >= 10 || absY >= 10) {
+          clearTimers(state);
+          state.row.classList.remove("trk-pressing");
+        }
+        if (absY >= 10 && absY > absX * 0.85) {
+          state.mode = "scroll";
+          return;
+        }
+        if (absX >= SWIPE_LOCK_X && absX > absY * 1.35) {
+          state.mode = "swipe";
+          state.row.classList.add("trk-swiping");
+          state.row.classList.remove("trk-swipe-snap");
+        } else {
+          return;
+        }
+      }
+      if (state.mode === "swipe") {
+        if (e.cancelable) e.preventDefault();
+        var dir = dx >= 0 ? 1 : -1;
+        var dist = absX <= SWIPE_COMMIT_X
+          ? absX * 0.85
+          : SWIPE_COMMIT_X * 0.85 + (absX - SWIPE_COMMIT_X) * 0.25;
+        var offset = dir * Math.min(SWIPE_MAX_OFFSET, dist);
+        state.row.style.transform = "translate3d(" + offset.toFixed(1) + "px,0,0)";
+        var nowArmed = absX >= SWIPE_COMMIT_X;
+        if (nowArmed && !state.armed && navigator.vibrate) {
+          try { navigator.vibrate(10); } catch (err) {}
+        }
+        state.armed = nowArmed;
+        state.row.classList.toggle("trk-swipe-armed", nowArmed);
+        var cue = ensureCue(state.row, dir);
+        if (cue) {
+          cue.classList.toggle("armed", nowArmed);
+          var txt = cue.querySelector(".tsc-txt");
+          if (txt) txt.textContent = nowArmed ? "松手 · 下一首" : "下一首播放";
+        }
+      }
+    }, { capture: true, passive: false });
+
+    function finishTouch(cancelled) {
+      if (!state) return;
+      var st = state;
+      state = null;
+      clearTimers(st);
+      if (st.row) st.row.classList.remove("trk-pressing");
+      if (st.mode === "swipe") {
+        swallowNextGhostClick(450);
+        snapBack(st.row);
+        if (!cancelled && st.armed) triggerPlayNext(st.row);
+      }
+    }
+    document.addEventListener("touchend", function () { finishTouch(false); }, { capture: true, passive: true });
+    document.addEventListener("touchcancel", function () { finishTouch(true); }, { capture: true, passive: true });
+    document.addEventListener("contextmenu", function (e) {
+      if (isMobileViewport() && e.target && e.target.closest && e.target.closest(".trk")) {
+        e.preventDefault();
+      }
+    }, true);
   })();
   // ---------- 移动端 Tab / 搜索圆钮 ----------
   var searchFlyCancel = null;
@@ -4334,7 +4717,7 @@
         if (!window.htmx) return;
         htmx.trigger(document.body, "refreshSongs"); // 最近收藏/推荐架/播放队列/已收藏心
         htmx.ajax("GET", "/partials/playlists", { target: "#playlists-bar", swap: "innerHTML" });
-        if ($("app").dataset.view === "detail" && dtState.kind === "user" && dtState.id !== "0") {
+        if ($("app").dataset.view === "detail" && dtState.kind === "user") {
           htmx.ajax("GET", "/partials/songs?playlist_id=" + encodeURIComponent(dtState.id), {
             target: "#dt-songs", swap: "innerHTML",
           });

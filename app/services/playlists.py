@@ -15,7 +15,7 @@ from app.bili.client import (
     BiliApiError,
     BiliClient,
     FAV_FOLDER_NAME,
-    _FOLDER_RE,
+    _DEFAULT_OVERFLOW_RE,
     next_folder_title,
     playlist_folder_title,
     playlist_name_from_title,
@@ -341,51 +341,85 @@ async def _transfer_favorites(bili: BiliClient, song_ids: list[int]) -> None:
         await asyncio.sleep(1.2)
 
 
-async def adopt_folders(bili: BiliClient) -> int:
-    """收养账号下未被认领的 bilimusic 系收藏夹（换设备恢复歌单结构）。
+async def adopt_folders(
+    bili: BiliClient, *, refresh: bool = True, folders: list[dict] | None = None
+) -> int:
+    """收养账号下未被认领的 bilimusic 系收藏夹（换设备恢复歌单结构），并同步远端改名。
 
-    「bilimusic- X」→ 建歌单 X；「bilimusic」与其编号溢出夹 → 归默认歌单。
+    「bilimusic-<歌单名>」→ 建歌单；「bilimusic」与其编号溢出夹 → 归默认歌单。
+    默认强制刷新夹池缓存（refresh=True），避免 60s TTL 吞掉另一端刚新建的歌单夹。
     返回收养的夹数。
     """
     ensure_default()
-    folders = await bili.list_library_folders()
+    if folders is None:
+        folders = await bili.list_library_folders(refresh=refresh)
     existing_pls = list_playlists()
     by_name = {p.name.strip(): p for p in existing_pls}
     known: set[int] = set()
+    primary_owner: dict[int, Playlist] = {}
     for p in existing_pls:
-        known |= set(folder_ids(p))
+        p_ids = folder_ids(p)
+        known |= set(p_ids)
+        if p_ids and p.name != DEFAULT_NAME:
+            primary_owner[p_ids[0]] = p
 
     adopted = 0
     default = get_default()
     default_ids = folder_ids(default)
     for f in folders:
-        if f["id"] in known:
+        fid = f["id"]
+        title = str(f.get("title") or "").strip()
+        if fid in known:
+            owner = primary_owner.get(fid)
+            if owner is not None:
+                remote_name = playlist_name_from_title(title)
+                if (
+                    remote_name
+                    and remote_name != owner.name
+                    and remote_name != DEFAULT_NAME
+                    and remote_name not in by_name
+                ):
+                    old_name = owner.name.strip()
+                    with new_session() as session:
+                        dbrow = session.get(Playlist, owner.id)
+                        if dbrow is not None:
+                            dbrow.name = remote_name
+                            session.add(dbrow)
+                            session.commit()
+                    by_name.pop(old_name, None)
+                    owner.name = remote_name
+                    by_name[remote_name] = owner
             continue
-        name = playlist_name_from_title(f["title"])
+        name = playlist_name_from_title(title)
         if name:
             existing_pl = by_name.get(name.strip())
             if existing_pl is not None:
                 cur = folder_ids(existing_pl)
-                if f["id"] not in cur:
-                    set_folder_ids(existing_pl.id or 0, [*cur, f["id"]])
+                if fid not in cur:
+                    updated_ids = [*cur, fid]
+                    set_folder_ids(existing_pl.id or 0, updated_ids)
+                    existing_pl.folder_ids = encode_folder_ids(updated_ids)
+                    if not cur and existing_pl.name != DEFAULT_NAME:
+                        primary_owner[fid] = existing_pl
                     adopted += 1
-                known.add(f["id"])
+                known.add(fid)
                 continue
             try:
-                created = await create(name, bili, folder_id=f["id"])
+                created = await create(name, bili, folder_id=fid)
                 by_name[created.name.strip()] = created
-                known.add(f["id"])
+                primary_owner[fid] = created
+                known.add(fid)
                 adopted += 1
             except ValueError:
                 continue  # 同名歌单已存在
-        elif f["title"].strip().lower() == FAV_FOLDER_NAME:
-            if f["id"] not in default_ids:
-                default_ids.insert(0, f["id"])
+        elif title.lower() == FAV_FOLDER_NAME:
+            if fid not in default_ids:
+                default_ids.insert(0, fid)
                 adopted += 1
-        elif _FOLDER_RE.match(f["title"]):  # 编号溢出夹 → 默认歌单
-            if f["id"] not in default_ids:
-                default_ids.append(f["id"])
+        elif _DEFAULT_OVERFLOW_RE.match(title):  # 编号溢出夹 → 默认歌单
+            if fid not in default_ids:
+                default_ids.append(fid)
                 adopted += 1
-    if adopted and default_ids != folder_ids(default):
+    if default is not None and default_ids != folder_ids(default):
         set_folder_ids(default.id, default_ids)
     return adopted

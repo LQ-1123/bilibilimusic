@@ -1447,6 +1447,10 @@
         });
       return; // 删除点击不穿透到整卡播放
     }
+    // 行内「加入歌单 / 下一首播放」及弹层内部点击不穿透到整行播放
+    if (e.target && e.target.closest && e.target.closest(".addto, [data-add], [data-rec], .q-next-btn, [data-play-next], #pl-menu, #song-menu, #m-avatar-pop")) {
+      return;
+    }
     var playEl = e.target.closest("[data-play]");
     if (playEl) {
       if (playEl.dataset.album) { playAlbum(playEl.dataset.album, playEl.dataset.play); return; }
@@ -3404,8 +3408,15 @@
     if (!resp.ok) {
       var msg = fallback;
       try {
-        var data = await resp.json();
-        if (data && data.detail) msg = data.detail;
+        var raw = (await resp.text()).trim();
+        if (raw) {
+          try {
+            var data = JSON.parse(raw);
+            msg = (data && data.detail) || raw;
+          } catch (e) {
+            msg = raw;
+          }
+        }
       } catch (e) {}
       window.__toast && window.__toast(msg);
       return true;

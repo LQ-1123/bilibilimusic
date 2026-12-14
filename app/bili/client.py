@@ -36,8 +36,9 @@ _PASSPORT = "https://passport.bilibili.com"
 # 歌单结构持久化在 B 站侧：换设备/换服务器登录后由同步自动收养重建。
 FAV_FOLDER_NAME = "bilimusic"
 _FOLDER_CAP = 2000  # B 站单个收藏夹条目上限
-_FOLDER_RE = re.compile(r"^bilimusic(?:(?P<num>\d+)|-(?P<name>.+))?$", re.IGNORECASE)
-_NAMED_RE = re.compile(r"^bilimusic-\s*(.+)$", re.IGNORECASE)
+_DEFAULT_OVERFLOW_RE = re.compile(r"^bilimusic\d+$", re.IGNORECASE)
+_FOLDER_RE = re.compile(r"^bilimusic(?:(?P<num>\d+)|\s*-\s*(?P<name>\S.*))?$", re.IGNORECASE)
+_NAMED_RE = re.compile(r"^bilimusic\s*-\s*(\S.*)$", re.IGNORECASE)
 _FOLDERS_TTL = 60  # 夹池缓存秒数；建夹/改删夹/登出时失效
 _UNFAV_SCAN_PAGES = 60  # 删歌时未知夹的有界扫描预算（页，20 条/页）
 
