@@ -1,3 +1,20 @@
+## BiliMusic v2.8.1: 移动端曲目手势交互优化与多歌单同步修复 / Mobile Track Gestures & Multi-Playlist Sync Fixes
+
+本次更新为 **v2.8.1（Android `versionCode 24`）**，聚焦移动端曲目列表防误触手势交互、歌单菜单体验打磨以及 B 站多歌单双向同步稳定性修复：
+
+- **移动端曲目滑动与长按手势（`≤ 900px`）**：
+  - 隐藏列表行内「下一首 / 加入歌单 / 删除」按钮以防止滑动误触（专辑与迷你行保留收藏星标）。 / Hid inline action buttons on mobile track rows to prevent accidental taps while keeping album/mini star buttons.
+  - 支持左右滑动曲目行触发「下一首播放」并吞掉幽灵点击，纵向滚动不误触发；长按曲目行即可弹出「加入歌单」菜单（`#pl-menu`）。 / Added horizontal swipe-to-play-next (with ghost-click suppression and vertical-scroll guard) and long-press to open the `#pl-menu` playlist popover.
+- **歌单菜单（`#pl-menu`）与交互防穿透**：
+  - 支持在菜单内直接「移出曲库 / 删除歌曲」；打开后拦截外部点击穿透、外部滑动自动收起（菜单内滚动不误关），并接入 Android 系统返回键返回栈。 / Added remove/uncollect actions inside `#pl-menu`, outside-tap click-through prevention, outside-scroll dismissal, and Android back-stack integration.
+  - 歌单详情页在 HTMX 刷新后实时同步标题、眉标与曲目数；修复行内操作按钮点击穿透触发整行播放的问题。 / Synced detail header metadata after HTMX playlist swaps and prevented row action clicks from bubbling into playback.
+- **B 站多歌单同步与导入导出修复**：
+  - 规范化多歌单成员关系并在拉取与导入时完整保留多对多归属；导出时自动创建缺失的 `bilimusic-<歌单名>` B 站收藏夹。 / Preserved many-to-many playlist memberships across sync pulls/imports and auto-created missing `bilimusic-<name>` Bilibili folders on export.
+  - 修复收藏夹名称解析正则、`list_songs(limit=0)` 全量对账、歌单重命名同步事件通知以及仅记录本轮参与对账的夹快照。 / Fixed folder title parsing, unlimited `list_songs` reconciliation, playlist rename SSE notifications, and scoped folder snapshots.
+- **安装包**：Android APK（`versionCode 24`）、Windows x64 EXE、macOS Apple Silicon 和 Intel DMG，附 SHA-256 校验文件。 / Android, Windows x64, and macOS Apple Silicon and Intel installers with SHA-256 checksums.
+
+---
+
 ## BiliMusic v2.8.0: Apple 设计语言双端重塑与单曲/专辑双轨收藏 / Apple Design Studio Redesign & Independent Single/Album Collection
 
 本次更新为 **v2.8.0（Android `versionCode 23`）**，基于 Apple Human Interface Guidelines (HIG) 完成移动端与桌面端工作室级视觉重塑，并重构合集/单曲独立收藏模型：

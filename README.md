@@ -8,7 +8,7 @@
 <h1 align="center">BiliMusic</h1>
 <p align="center">把 B 站里的音乐，放进自己的播放器。</p>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
-<p align="center"><code>v2.8.0</code> · macOS · Windows · Android · FastAPI + Tauri 2 + Chaquopy</p>
+<p align="center"><code>v2.8.1</code> · macOS · Windows · Android · FastAPI + Tauri 2 + Chaquopy</p>
 
 BiliMusic 是基于 Bilibili 的跨端个人音乐播放器：搜索、发现、多歌单同步、下一首插队、队列拖拽、听歌回顾与局域网跨端串流，全部收进一套云母雾面界面里。后端使用 FastAPI + SQLite，界面服务端渲染，无需前端构建。
 
